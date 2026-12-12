@@ -20,6 +20,9 @@ const app = express();
 app.use(helmet());
 app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 
+// Liveness endpoint; deliberately contains no environment or dependency details.
+app.get('/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+
 // General API Rate Limiter
 app.use(apiLimiter);
 
