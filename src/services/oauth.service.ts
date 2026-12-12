@@ -1,14 +1,15 @@
+import { randomUUID } from 'crypto';
 import { env } from '../config/env';
 import { ApiError } from '../utils/ApiError';
 import { userRepository } from '../repositories/user.repository';
 import { oauthRepository } from '../repositories/oauth.repository';
 import { sessionRepository } from '../repositories/session.repository';
-import { generateAccessToken, generateRefreshToken } from '../utils/jwt';
+import { generateAccessToken, generateRefreshToken, generateMfaToken } from '../utils/jwt';
 
 export class OAuthService {
   // ------------------ GOOGLE ------------------
 
-  getGoogleAuthUrl(): string {
+  getGoogleAuthUrl(state: string): string {
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CALLBACK_URL) {
       throw new ApiError(500, 'Google OAuth is not configured');
     }
@@ -16,6 +17,7 @@ export class OAuthService {
       client_id: env.GOOGLE_CLIENT_ID,
       redirect_uri: env.GOOGLE_CALLBACK_URL,
       response_type: 'code',
+      state,
       scope: 'openid email profile',
       access_type: 'offline',
       prompt: 'consent',
@@ -42,11 +44,11 @@ export class OAuthService {
     });
 
     if (!tokenResponse.ok) {
-      const error = await tokenResponse.text();
-      throw new ApiError(400, `Failed to exchange Google code: ${error}`);
+      throw new ApiError(400, 'Failed to exchange Google code');
     }
 
     const { access_token } = await tokenResponse.json();
+    if (typeof access_token !== 'string' || !access_token) throw new ApiError(400, 'Invalid Google token response');
 
     // 2. Fetch user profile
     const userResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
@@ -58,12 +60,15 @@ export class OAuthService {
     }
 
     const profile = await userResponse.json();
+    if (profile.verified_email !== true || typeof profile.email !== 'string' || !profile.email || typeof profile.id !== 'string' || !profile.id) {
+      throw new ApiError(400, 'Google account requires a verified email and identity');
+    }
     return this.processOAuthLogin('google', profile.id, profile.email, profile.given_name, profile.family_name, clientInfo);
   }
 
   // ------------------ GITHUB ------------------
 
-  getGithubAuthUrl(): string {
+  getGithubAuthUrl(state: string): string {
     if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CALLBACK_URL) {
       throw new ApiError(500, 'GitHub OAuth is not configured');
     }
@@ -71,6 +76,7 @@ export class OAuthService {
       client_id: env.GITHUB_CLIENT_ID,
       redirect_uri: env.GITHUB_CALLBACK_URL,
       scope: 'read:user user:email',
+      state,
     });
     return `https://github.com/login/oauth/authorize?${params.toString()}`;
   }
@@ -96,8 +102,8 @@ export class OAuthService {
     });
 
     const tokenData = await tokenResponse.json();
-    if (tokenData.error) {
-      throw new ApiError(400, `Failed to exchange GitHub code: ${tokenData.error_description}`);
+    if (!tokenResponse.ok || tokenData.error || typeof tokenData.access_token !== 'string' || !tokenData.access_token) {
+      throw new ApiError(400, 'Failed to exchange GitHub code');
     }
 
     const accessToken = tokenData.access_token;
@@ -106,21 +112,19 @@ export class OAuthService {
     const userResponse = await fetch('https://api.github.com/user', {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
+    if (!userResponse.ok) throw new ApiError(400, 'Failed to fetch GitHub profile');
     const profile = await userResponse.json();
+    if (typeof profile.id !== 'number' || !Number.isSafeInteger(profile.id)) throw new ApiError(400, 'Invalid GitHub identity');
 
-    // 3. Fetch user emails (GitHub primary email might not be in profile)
-    let email = profile.email;
-    if (!email) {
-      const emailResponse = await fetch('https://api.github.com/user/emails', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const emails = await emailResponse.json();
-      const primaryEmail = emails.find((e: any) => e.primary && e.verified);
-      if (!primaryEmail) {
-        throw new ApiError(400, 'GitHub account has no verified primary email');
-      }
-      email = primaryEmail.email;
-    }
+    // Always verify the primary email via the provider's email endpoint.
+    const emailResponse = await fetch('https://api.github.com/user/emails', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!emailResponse.ok) throw new ApiError(400, 'Failed to fetch GitHub email');
+    const emails = await emailResponse.json();
+    const primaryEmail = Array.isArray(emails) && emails.find((e: any) => e.primary === true && e.verified === true && typeof e.email === 'string' && e.email);
+    if (!primaryEmail) throw new ApiError(400, 'GitHub account has no verified primary email');
+    const email = primaryEmail.email;
 
     const [firstName, lastName] = profile.name ? profile.name.split(' ') : ['', ''];
 
@@ -148,6 +152,9 @@ export class OAuthService {
       // Identity doesn't exist. Check if a user with this email exists.
       user = await userRepository.findByEmail(email);
 
+      if (user) {
+        throw new ApiError(409, 'Sign in using your existing account; automatic OAuth linking is disabled');
+      }
       if (!user) {
         // Create new user (passwordHash is null since they used OAuth)
         user = await userRepository.create({
@@ -166,6 +173,10 @@ export class OAuthService {
       });
     }
 
+    if (user.mfaEnabled) {
+      return { mfaRequired: true as const, mfaToken: generateMfaToken({ userId: user.id }, randomUUID()) };
+    }
+
     // Create session and issue tokens
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
@@ -180,7 +191,7 @@ export class OAuthService {
     const accessToken = generateAccessToken({ userId: user.id, sessionId: session.id });
     const refreshToken = generateRefreshToken({ userId: user.id, sessionId: session.id });
 
-    return { accessToken, refreshToken, user };
+    return { mfaRequired: false as const, accessToken, refreshToken };
   }
 }
 
