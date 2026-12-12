@@ -26,7 +26,7 @@ export class PasswordResetService {
 
     await passwordResetTokenRepository.create({
       userId: user.id,
-      token,
+      token: crypto.createHash('sha256').update(token).digest('hex'),
       expiresAt,
     });
 
@@ -36,7 +36,7 @@ export class PasswordResetService {
   }
 
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
-    const resetToken = await passwordResetTokenRepository.findByToken(token);
+    const resetToken = await passwordResetTokenRepository.findByToken(crypto.createHash('sha256').update(token).digest('hex'));
 
     if (!resetToken) {
       throw new ApiError(400, 'Invalid or expired reset link');
