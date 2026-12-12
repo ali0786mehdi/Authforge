@@ -51,7 +51,7 @@ export class AuthService {
     if (user.mfaEnabled) {
       const jti = crypto.randomUUID();
       const mfaToken = generateMfaToken({ userId: user.id }, jti);
-      return { mfaRequired: true, mfaToken };
+      return { mfaRequired: true as const, mfaToken };
     }
 
     return this.createFullSession(user, clientInfo);
@@ -101,7 +101,7 @@ export class AuthService {
     const refreshToken = generateRefreshToken({ userId: user.id, sessionId: session.id });
 
     return {
-      mfaRequired: false,
+      mfaRequired: false as const,
       user: {
         id: user.id,
         email: user.email,
