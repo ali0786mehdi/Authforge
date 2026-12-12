@@ -5,7 +5,7 @@ import { logger } from './logger';
 // Create reusable transporter
 const createTransporter = () => {
   if (!env.SMTP_HOST || !env.SMTP_USER || !env.SMTP_PASS) {
-    logger.warn('⚠️  SMTP not configured. Emails will be logged to console instead of sent.');
+    logger.warn('⚠️  SMTP not configured. Email delivery is unavailable.');
     return null;
   }
 
@@ -32,9 +32,11 @@ const sendEmail = async (options: EmailOptions): Promise<void> => {
   const from = env.EMAIL_FROM || 'AuthForge <noreply@authforge.dev>';
 
   if (!transporter) {
-    // Fallback: log email to console in development
-    logger.info(`📧 [DEV EMAIL] To: ${options.to} | Subject: ${options.subject}`);
-    logger.info(`📧 [DEV EMAIL] Body:\n${options.html}`);
+    if (env.NODE_ENV === 'production') throw new Error('SMTP is not configured');
+    if (env.NODE_ENV === 'development') {
+      logger.info(`[DEV EMAIL] To: ${options.to} | Subject: ${options.subject}`);
+      logger.info(`[DEV EMAIL] Body:\n${options.html}`);
+    }
     return;
   }
 
@@ -45,7 +47,7 @@ const sendEmail = async (options: EmailOptions): Promise<void> => {
     html: options.html,
   });
 
-  logger.info(`📧 Email sent to ${options.to}: ${options.subject}`);
+  logger.info('Email delivery succeeded');
 };
 
 export const sendVerificationEmail = async (email: string, token: string): Promise<void> => {

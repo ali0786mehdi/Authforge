@@ -40,8 +40,24 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npx prisma db push --skip-generate
+      - run: npx prisma migrate deploy
       - run: docker compose config --quiet
+      - name: Validate production Compose and proxy configuration
+        env:
+          POSTGRES_PASSWORD: test-db-password
+          REDIS_PASSWORD: test-redis-password
+          APP_DOMAIN: auth.example.test
+          API_DOMAIN: api.auth.example.test
+        run: |
+          docker compose -f compose.production.yml config --quiet
+          docker run --rm -e APP_DOMAIN -e API_DOMAIN -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Verify frontend image
+        run: |
+          docker build --build-arg NEXT_PUBLIC_API_URL=https://api.auth.example.test -t authforge-web-ci frontend
+          test "$(docker run --rm --entrypoint id authforge-web-ci -u)" != 0
+          docker run -d --name authforge-web-ci -p 127.0.0.1:3000:3000 authforge-web-ci
+          trap 'docker rm -f authforge-web-ci' EXIT
+          curl --fail --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 http://localhost:3000/login
       - run: docker build -t authforge-ci .
       - name: Verify non-root user and start image
         run: |
@@ -67,5 +83,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Backend production dependency audit (high/critical gate)
-        run: npm audit --omit=dev --audit-level=high
+      - name: Backend production dependency audit (moderate-or-higher gate)
+        run: npm audit --omit=dev --audit-level=moderate

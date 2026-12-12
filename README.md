@@ -14,6 +14,7 @@ An authentication and authorization engineering project built with **TypeScript*
 ![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker)
 
 [API & operations guide](docs/API.md) •
+[Deployment guide](docs/DEPLOYMENT.md) •
 [Architecture](#architecture) •
 [Installation](#installation) •
 [API](#api-overview)
@@ -260,10 +261,10 @@ docker-compose up -d
 ## Initialize a disposable local database
 
 ```bash
-npx prisma db push
+npx prisma migrate deploy
 ```
 
-Use reviewed migrations for production deployments.
+The same checked-in migration is verified in CI. For an existing database initialized with db push, follow the baselining guidance in the deployment guide.
 
 ---
 

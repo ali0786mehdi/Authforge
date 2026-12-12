@@ -15,6 +15,8 @@ import { errorMiddleware } from './middleware/error.middleware';
 import { apiLimiter } from './middleware/rateLimit.middleware';
 
 const app = express();
+// Enable exactly one trusted reverse-proxy hop only in an isolated deployment.
+app.set('trust proxy', env.TRUST_PROXY_HOPS === '1' ? 1 : false);
 
 // Security Middlewares
 app.use(helmet());

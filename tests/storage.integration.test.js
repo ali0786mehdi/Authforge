@@ -55,6 +55,38 @@ suite('real PostgreSQL and Redis', () => {
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
   });
 
+  test('concurrent email verification consumes the same token once', async () => {
+    const { verificationTokenRepository } = require('../dist/repositories/verification-token.repository');
+    const token = await verificationTokenRepository.create({
+      userId: user.id, token: randomUUID(), expiresAt: new Date(Date.now() + 600000),
+    });
+    const outcomes = await Promise.all([
+      verificationTokenRepository.consumeAndVerify(token.id, user.id),
+      verificationTokenRepository.consumeAndVerify(token.id, user.id),
+    ]);
+    expect(outcomes.filter(Boolean)).toHaveLength(1);
+    expect((await prisma.user.findUnique({where:{id:user.id}})).isEmailVerified).toBe(true);
+    expect(await prisma.verificationToken.count({where:{id:token.id}})).toBe(0);
+  });
+
+  test('independent limiter instances share one expiring counter in Redis', async () => {
+    const { RedisRateLimitStore } = require('../dist/utils/redis-rate-limit-store');
+    const prefix = redisKey + ':rate:';
+    const first = new RedisRateLimitStore(prefix);
+    const second = new RedisRateLimitStore(prefix);
+    first.init({windowMs:60000});
+    second.init({windowMs:60000});
+    try {
+      const hits = await Promise.all(Array.from({length:12}, (_,i)=>(i%2?first:second).increment('client')));
+      expect(hits.map(x=>x.totalHits).sort((a,b)=>a-b)).toEqual(Array.from({length:12},(_,i)=>i+1));
+      expect(await redis.pttl(prefix+'client')).toBeGreaterThan(0);
+      await first.decrement('client');
+      expect((await second.increment('client')).totalHits).toBe(12);
+      await second.resetKey('client');
+      expect((await first.increment('client')).totalHits).toBe(1);
+    } finally { await first.resetKey('client'); }
+  });
+
   test('Redis atomically accepts exactly one challenge claim', async () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => redis.set(redisKey, '1', 'EX', 60, 'NX')));
     expect(results.filter(value => value === 'OK')).toHaveLength(1);

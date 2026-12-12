@@ -1,0 +1,6 @@
+{$APP_DOMAIN} {
+    reverse_proxy web:3000
+}
+{$API_DOMAIN} {
+    reverse_proxy api:5000
+}

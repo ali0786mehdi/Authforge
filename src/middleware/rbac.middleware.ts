@@ -21,6 +21,10 @@ export const requireOrganization = async (req: Request, res: Response, next: Nex
       return res.status(400).json({ status: 'error', message: 'X-Organization-Id header is missing' });
     }
 
+    if (req.params.id && req.params.id !== orgId) {
+      return res.status(400).json({ status: 'error', message: 'Organization path and header must match' });
+    }
+
     const user = (req as any).user;
     if (!user || !user.userId) {
       return res.status(401).json({ status: 'error', message: 'Authentication required' });
