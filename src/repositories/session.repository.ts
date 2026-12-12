@@ -17,6 +17,17 @@ export class SessionRepository {
     });
   }
 
+  async rotate(id: string, userId: string, data: Prisma.SessionUncheckedCreateInput): Promise<Session | null> {
+    return prisma.$transaction(async (tx) => {
+      const claimed = await tx.session.updateMany({
+        where: { id, userId, isRevoked: false, expiresAt: { gt: new Date() } },
+        data: { isRevoked: true },
+      });
+      if (claimed.count !== 1) return null;
+      return tx.session.create({ data });
+    });
+  }
+
   async revokeAllForUser(userId: string): Promise<void> {
     await prisma.session.updateMany({
       where: { userId, isRevoked: false },

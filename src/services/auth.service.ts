@@ -79,8 +79,11 @@ export class AuthService {
       throw new ApiError(401, 'Invalid MFA code');
     }
 
-    // 3. Blacklist the jti so it cannot be reused
-    await redis.setex(`blacklist:${payload.jti}`, 5 * 60, 'true');
+    // Atomically consume the challenge so concurrent requests cannot reuse it.
+    const consumed = await redis.set(`blacklist:${payload.jti}`, 'true', 'EX', 5 * 60, 'NX');
+    if (consumed !== 'OK') {
+      throw new ApiError(401, 'MFA Token has already been used');
+    }
 
     // 4. Issue full session
     return this.createFullSession(user, clientInfo);
@@ -122,7 +125,7 @@ export class AuthService {
     const payload = verifyRefreshToken(token);
 
     const session = await sessionRepository.findById(payload.sessionId);
-    if (!session) {
+    if (!session || session.userId !== payload.userId) {
       throw new ApiError(401, 'Session not found');
     }
 
@@ -131,21 +134,23 @@ export class AuthService {
       throw new ApiError(401, 'Session has been revoked due to suspicious activity');
     }
 
-    if (new Date() > session.expiresAt) {
+    if (new Date() >= session.expiresAt) {
       throw new ApiError(401, 'Session expired');
     }
-
-    await sessionRepository.revoke(session.id);
 
     const newExpiresAt = new Date();
     newExpiresAt.setDate(newExpiresAt.getDate() + 7);
 
-    const newSession = await sessionRepository.create({
+    const newSession = await sessionRepository.rotate(session.id, payload.userId, {
       userId: payload.userId,
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
       expiresAt: newExpiresAt,
     });
+
+    if (!newSession) {
+      throw new ApiError(401, 'Session is no longer valid');
+    }
 
     const newAccessToken = generateAccessToken({ userId: payload.userId, sessionId: newSession.id });
     const newRefreshToken = generateRefreshToken({ userId: payload.userId, sessionId: newSession.id });
