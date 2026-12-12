@@ -15,9 +15,9 @@ export class MfaController {
   async verifySetup(req: Request, res: Response) {
     // Requires authenticated user
     const userId = (req as any).user.userId;
-    const { code } = req.body;
+    const { code } = req.body ?? {};
     
-    if (!code) {
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ status: 'error', message: 'MFA Code is required' });
     }
 
