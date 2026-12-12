@@ -27,15 +27,18 @@ export class MfaController {
 
   async login(req: Request, res: Response) {
     // Public endpoint, but requires the temporary mfaToken and the TOTP code
-    const { mfaToken, code } = req.body;
+    const { mfaToken: bodyToken, code } = req.body ?? {};
+    const mfaToken = bodyToken || req.cookies?.oauthMfaToken;
 
-    if (!mfaToken || !code) {
+    if (typeof mfaToken !== 'string' || !mfaToken || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ status: 'error', message: 'mfaToken and code are required' });
     }
 
     const clientInfo = { ipAddress: req.ip, userAgent: req.headers['user-agent'] };
 
     const result = await authService.mfaLogin(mfaToken, code, clientInfo);
+
+    res.clearCookie('oauthMfaToken', { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: 'strict', path: '/auth/mfa/login' });
 
     // Set the refresh token inside an HttpOnly Cookie
     res.cookie('refreshToken', result.refreshToken, {
