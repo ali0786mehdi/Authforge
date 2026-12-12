@@ -25,7 +25,7 @@ export class EmailVerificationService {
 
     await verificationTokenRepository.create({
       userId,
-      token,
+      token: crypto.createHash('sha256').update(token).digest('hex'),
       expiresAt,
     });
 
@@ -33,22 +33,18 @@ export class EmailVerificationService {
   }
 
   async verifyEmail(token: string): Promise<{ message: string }> {
-    const verificationToken = await verificationTokenRepository.findByToken(token);
+    const verificationToken = await verificationTokenRepository.findByToken(crypto.createHash('sha256').update(token).digest('hex'));
 
     if (!verificationToken) {
       throw new ApiError(400, 'Invalid or expired verification link');
     }
 
     if (new Date() > verificationToken.expiresAt) {
-      await verificationTokenRepository.delete(verificationToken.id);
       throw new ApiError(400, 'Verification link has expired. Please request a new one.');
     }
 
-    // Mark user email as verified
-    await userRepository.update(verificationToken.userId, { isEmailVerified: true });
-
-    // Clean up all verification tokens for this user
-    await verificationTokenRepository.deleteAllForUser(verificationToken.userId);
+    const consumed = await verificationTokenRepository.consumeAndVerify(verificationToken.id, verificationToken.userId);
+    if (!consumed) throw new ApiError(400, 'Invalid or expired verification link');
 
     return { message: 'Email verified successfully' };
   }
