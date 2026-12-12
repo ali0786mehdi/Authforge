@@ -18,3 +18,42 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test -- --runInBand
+  storage-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: authforge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d authforge_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://test:test@localhost:5432/authforge_test
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: test-access-secret-not-for-production-1234
+      JWT_REFRESH_SECRET: test-refresh-secret-not-for-production-1234
+      RUN_STORAGE_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --include=dev
+      - run: npm run build
+      - run: npx prisma db push --skip-generate
+      - run: npm test -- --runInBand --testPathPattern=storage.integration.test.js
