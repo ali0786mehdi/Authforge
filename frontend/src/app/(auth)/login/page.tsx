@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { motion } from "framer-motion"
+import { useState, useEffect } from "react"
+import { motion, AnimatePresence } from "framer-motion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -36,6 +36,15 @@ export default function LoginPage() {
   const [mfaToken, setMfaToken] = useState("")
   const [mfaCode, setMfaCode] = useState("")
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("mfa") === "1") {
+      localStorage.removeItem("accessToken")
+      setMfaRequired(true)
+    }
+    if (params.has("error")) setError("OAuth sign-in failed. Please use your existing sign-in method or try again.")
+  }, [])
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
@@ -43,7 +52,7 @@ export default function LoginPage() {
 
     try {
       if (mfaRequired) {
-        const response = await api.post("/auth/mfa/login", { mfaToken, code: mfaCode })
+        const response = await api.post("/auth/mfa/login", { ...(mfaToken ? { mfaToken } : {}), code: mfaCode })
         const { accessToken } = response.data.data
         localStorage.setItem("accessToken", accessToken)
         router.push("/dashboard")
