@@ -4,16 +4,16 @@
 
 ### Enterprise-Grade Authentication & Authorization Service
 
-A production-ready authentication platform built with **TypeScript**, **Express**, **PostgreSQL**, **Prisma**, and **Redis**. AuthForge centralizes identity management, session handling, authorization, and security best practices into a standalone microservice that can be integrated into any application.
+An authentication and authorization engineering project built with **TypeScript**, **Express**, **PostgreSQL**, **Prisma**, and **Redis**. AuthForge centralizes identity management, session handling, authorization, and security best practices into a standalone microservice that can be integrated into any application.
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript)
-![Node](https://img.shields.io/badge/Node.js-20+-green?style=for-the-badge&logo=node.js)
+![Node](https://img.shields.io/badge/Node.js-22+-green?style=for-the-badge&logo=node.js)
 ![Express](https://img.shields.io/badge/Express.js-Backend-black?style=for-the-badge&logo=express)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-blue?style=for-the-badge&logo=postgresql)
 ![Redis](https://img.shields.io/badge/Redis-Cache-red?style=for-the-badge&logo=redis)
 ![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker)
 
-[Documentation](#documentation) •
+[API & operations guide](docs/API.md) •
 [Architecture](#architecture) •
 [Installation](#installation) •
 [API](#api-overview)
@@ -97,7 +97,7 @@ Its stateless architecture makes it suitable for monoliths, microservices, SaaS 
 | Category | Technology |
 |-----------|------------|
 | Language | TypeScript (Strict Mode) |
-| Runtime | Node.js v20+ |
+| Runtime | Node.js v22+ |
 | Framework | Express.js |
 | Database | PostgreSQL |
 | ORM | Prisma |
@@ -185,7 +185,7 @@ Passwords are secured using:
 
 ## Session Revocation
 
-Redis stores revoked sessions and invalidated refresh tokens, enabling:
+PostgreSQL stores session records and revocation state; Redis supports access-token blacklisting and single-use MFA/OAuth challenges, enabling:
 
 - Instant Logout
 - Session Expiration
@@ -195,7 +195,7 @@ Redis stores revoked sessions and invalidated refresh tokens, enabling:
 
 ## Input Validation
 
-Every request is validated using Zod schemas before reaching the business logic layer.
+Core authentication request bodies are validated and sanitized using Zod; remaining routes need ongoing validation coverage.
 
 ---
 
@@ -203,7 +203,7 @@ Every request is validated using Zod schemas before reaching the business logic 
 
 ## Prerequisites
 
-- Node.js v20+
+- Node.js v22+
 - Docker
 - Docker Compose
 - PostgreSQL
@@ -224,7 +224,7 @@ cd authforge
 ## Install Dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
 ---
@@ -257,11 +257,13 @@ docker-compose up -d
 
 ---
 
-## Run Database Migrations
+## Initialize a disposable local database
 
 ```bash
-npx prisma migrate dev
+npx prisma db push
 ```
+
+Use reviewed migrations for production deployments.
 
 ---
 
@@ -342,7 +344,8 @@ npm run dev
 - [x] Multi-Factor Authentication
 - [x] Rate Limiting
 - [ ] Audit Logs
-- [ ] API Documentation (Swagger)
+- [x] API and operations reference
+- [ ] OpenAPI / Swagger specification
 - [ ] WebAuthn / Passkeys
 - [ ] Kubernetes Deployment
 
@@ -374,6 +377,10 @@ git push origin feature/my-feature
 5. Open a Pull Request
 
 ---
+
+## Verification and limitations
+
+Run `npm ci`, `npm run build`, and `npm test -- --runInBand` for backend checks. From `frontend/`, run `npm ci`, `npm run build`, `npx playwright install chromium`, and `npm run test:e2e` with the frontend verification configuration. CI also checks real PostgreSQL/Redis concurrency, the Docker runtime, and high/critical production advisories. See [API & operations guide](docs/API.md) for setup, cookie behavior, and a bounded local benchmark. The project is not a certified production identity provider; external OAuth/SMTP, distributed rate limiting, and production-scale performance need further verification.
 
 # 📜 License
 
