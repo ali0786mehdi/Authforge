@@ -138,17 +138,19 @@ export class AuthService {
       throw new ApiError(401, 'Session expired');
     }
 
-    await sessionRepository.revoke(session.id);
-
     const newExpiresAt = new Date();
     newExpiresAt.setDate(newExpiresAt.getDate() + 7);
 
-    const newSession = await sessionRepository.create({
+    const newSession = await sessionRepository.rotate(session.id, payload.userId, {
       userId: payload.userId,
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
       expiresAt: newExpiresAt,
     });
+
+    if (!newSession) {
+      throw new ApiError(401, 'Session is no longer valid');
+    }
 
     const newAccessToken = generateAccessToken({ userId: payload.userId, sessionId: newSession.id });
     const newRefreshToken = generateRefreshToken({ userId: payload.userId, sessionId: newSession.id });
