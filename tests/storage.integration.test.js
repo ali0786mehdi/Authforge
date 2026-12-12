@@ -55,6 +55,20 @@ suite('real PostgreSQL and Redis', () => {
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
   });
 
+  test('concurrent email verification consumes the same token once', async () => {
+    const { verificationTokenRepository } = require('../dist/repositories/verification-token.repository');
+    const token = await verificationTokenRepository.create({
+      userId: user.id, token: randomUUID(), expiresAt: new Date(Date.now() + 600000),
+    });
+    const outcomes = await Promise.all([
+      verificationTokenRepository.consumeAndVerify(token.id, user.id),
+      verificationTokenRepository.consumeAndVerify(token.id, user.id),
+    ]);
+    expect(outcomes.filter(Boolean)).toHaveLength(1);
+    expect((await prisma.user.findUnique({where:{id:user.id}})).isEmailVerified).toBe(true);
+    expect(await prisma.verificationToken.count({where:{id:token.id}})).toBe(0);
+  });
+
   test('Redis atomically accepts exactly one challenge claim', async () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => redis.set(redisKey, '1', 'EX', 60, 'NX')));
     expect(results.filter(value => value === 'OK')).toHaveLength(1);
