@@ -1,31 +1,22 @@
-FROM node:20-alpine AS builder
-
+FROM node:22-bookworm-slim AS builder
 WORKDIR /app
-
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 COPY prisma ./prisma/
-
-# Install dependencies
 RUN npm ci
-
 COPY . .
+RUN npm run build && npm prune --omit=dev
 
-# Generate Prisma Client and Build TypeScript
-RUN npx prisma generate
-RUN npm run build
-
-FROM node:20-alpine AS runner
-
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
-
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
-
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/package.json ./package.json
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/prisma ./prisma
 ENV NODE_ENV=production
 ENV PORT=5000
-
+USER node
 EXPOSE 5000
-
-CMD ["npm", "start"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+CMD ["node", "dist/server.js"]
