@@ -17,6 +17,20 @@ export class PasswordResetTokenRepository {
     });
   }
 
+  async consumeAndReset(id: string, userId: string, passwordHash: string): Promise<boolean> {
+    return prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id, userId, isUsed: false, expiresAt: { gt: new Date() } },
+        data: { isUsed: true },
+      });
+      if (claimed.count !== 1) return false;
+      await tx.user.update({ where: { id: userId }, data: { passwordHash } });
+      await tx.session.updateMany({ where: { userId, isRevoked: false }, data: { isRevoked: true } });
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      return true;
+    });
+  }
+
   async deleteAllForUser(userId: string): Promise<void> {
     await prisma.passwordResetToken.deleteMany({ where: { userId } });
   }
