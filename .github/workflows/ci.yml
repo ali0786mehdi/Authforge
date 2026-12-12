@@ -55,5 +55,6 @@ jobs:
           cache: npm
       - run: npm ci --include=dev
       - run: npm run build
-      - run: npx prisma db push --skip-generate
+      - run: npx prisma migrate deploy
+      - run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: npm test -- --runInBand --testPathPattern=integration.test.js
