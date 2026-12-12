@@ -56,4 +56,4 @@ jobs:
       - run: npm ci --include=dev
       - run: npm run build
       - run: npx prisma db push --skip-generate
-      - run: npm test -- --runInBand --testPathPattern=storage.integration.test.js
+      - run: npm test -- --runInBand --testPathPattern=integration.test.js
