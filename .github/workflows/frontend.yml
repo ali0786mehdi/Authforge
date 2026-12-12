@@ -22,11 +22,10 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: |
-          if test -f package-lock.json; then npm ci; else npm install; fi
+          npm ci
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - name: Frontend dependency audit (report)
+      - name: Frontend dependency audit (high/critical gate)
         if: always()
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
