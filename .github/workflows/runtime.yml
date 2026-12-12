@@ -65,6 +65,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Backend production dependency audit (report)
+      - name: Backend production dependency audit (high/critical gate)
         run: npm audit --omit=dev --audit-level=high
-        continue-on-error: true
