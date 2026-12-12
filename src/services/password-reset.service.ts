@@ -47,17 +47,14 @@ export class PasswordResetService {
     }
 
     if (new Date() > resetToken.expiresAt) {
-      await passwordResetTokenRepository.deleteAllForUser(resetToken.userId);
       throw new ApiError(400, 'Reset link has expired. Please request a new one.');
     }
 
-    // Hash new password and update user
     const passwordHash = await hashPassword(newPassword);
-    await userRepository.update(resetToken.userId, { passwordHash });
-
-    // Mark token as used and clean up
-    await passwordResetTokenRepository.markUsed(resetToken.id);
-    await passwordResetTokenRepository.deleteAllForUser(resetToken.userId);
+    const consumed = await passwordResetTokenRepository.consumeAndReset(resetToken.id, resetToken.userId, passwordHash);
+    if (!consumed) {
+      throw new ApiError(400, 'Invalid or expired reset link');
+    }
 
     return { message: 'Password reset successfully. You can now log in with your new password.' };
   }
