@@ -1,0 +1,31 @@
+name: Dependency lock refresh
+on:
+  push:
+    branches: [fix/dependency-audit]
+permissions:
+  contents: read
+jobs:
+  lock-refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --no-fund
+      - run: npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+      - run: npm install --prefix frontend --package-lock-only --ignore-scripts --no-fund
+      - run: npm audit fix --prefix frontend --package-lock-only --ignore-scripts --no-fund || true
+      - name: Export public npm lock metadata
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          for (const [label, path] of [['ROOT','package-lock.json'],['FRONT','frontend/package-lock.json']]) {
+            const data = JSON.stringify(JSON.parse(fs.readFileSync(path, 'utf8')));
+            const size = 1500;
+            const count = Math.ceil(data.length / size);
+            console.log('LOCK_COUNT_' + label + '=' + count);
+            for (let i=0;i<count;i++) console.log('LOCK_' + label + ':' + i + ':' + JSON.stringify(data.slice(i*size,(i+1)*size)));
+          }
+          NODE
