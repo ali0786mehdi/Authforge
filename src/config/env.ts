@@ -5,6 +5,7 @@ dotenv.config();
 
 const envSchema = z.object({
   PORT: z.string().default('5000'),
+  TRUST_PROXY_HOPS: z.enum(['0', '1']).default('0'),
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long"),
@@ -22,6 +23,8 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default('AuthForge <noreply@authforge.dev>'),
+}).refine(values => values.JWT_SECRET !== values.JWT_REFRESH_SECRET, {
+  message: 'JWT secrets must be different', path: ['JWT_REFRESH_SECRET'],
 });
 
 const _env = envSchema.safeParse(process.env);
