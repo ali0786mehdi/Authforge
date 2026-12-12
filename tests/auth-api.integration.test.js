@@ -1,3 +1,10 @@
+const mockDelivered = new Map();
+jest.mock('../dist/utils/email', () => ({
+  sendVerificationEmail: jest.fn(async (email, token) => { mockDelivered.set('verify:' + email, token); }),
+  sendPasswordResetEmail: jest.fn(async (email, token) => { mockDelivered.set('reset:' + email, token); }),
+}));
+const { createHash } = require('node:crypto');
+const digest = token => createHash('sha256').update(token).digest('hex');
 const enabled = process.env.RUN_STORAGE_INTEGRATION === '1';
 const suite = enabled ? describe : describe.skip;
 
@@ -54,12 +61,15 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     const {address,id} = await register(agent);
     // Registration sends the verification email asynchronously.
     let verification;
-    for (let i=0; i<40 && !verification; i++) {
+    for (let i=0; i<40 && (!verification || !mockDelivered.has('verify:' + address)); i++) {
       verification = await prisma.verificationToken.findFirst({where:{userId:id}});
-      if (!verification) await new Promise(resolve=>setTimeout(resolve,50));
+      if (!verification || !mockDelivered.has('verify:' + address)) await new Promise(resolve=>setTimeout(resolve,50));
     }
     expect(verification).toBeTruthy();
-    await agent.post('/auth/verify-email').send({token:verification.token}).expect(200);
+    const rawVerification = mockDelivered.get('verify:' + address);
+    expect(verification.token).toBe(digest(rawVerification));
+    expect(verification.token).not.toBe(rawVerification);
+    await agent.post('/auth/verify-email').send({token:rawVerification}).expect(200);
     const res = await agent.post('/auth/login').send({email:address,password}).expect(200);
     expect(res.headers['set-cookie'].join(';')).toMatch(/refreshToken=.*HttpOnly/i);
     const oldAccess = res.body.data.accessToken;
@@ -83,10 +93,13 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     await agent.post('/auth/forgot-password').send({email:address}).expect(200);
     const reset = await prisma.passwordResetToken.findFirst({where:{userId:id}});
     expect(reset).toBeTruthy();
+    const rawReset = mockDelivered.get('reset:' + address);
+    expect(reset.token).toBe(digest(rawReset));
+    expect(reset.token).not.toBe(rawReset);
     const nextPassword = 'new-integration-password-456';
-    await agent.post('/auth/reset-password').send({token:reset.token,newPassword:nextPassword}).expect(200);
+    await agent.post('/auth/reset-password').send({token:rawReset,newPassword:nextPassword}).expect(200);
     await agent.get('/auth/profile').set('Authorization',bearer(first.accessToken)).expect(401);
-    await agent.post('/auth/reset-password').send({token:reset.token,newPassword:nextPassword}).expect(400);
+    await agent.post('/auth/reset-password').send({token:rawReset,newPassword:nextPassword}).expect(400);
     await agent.post('/auth/login').send({email:address,password}).expect(401);
     expect((await login(agent,address,nextPassword)).accessToken).toBeTruthy();
   });
