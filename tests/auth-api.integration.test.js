@@ -1,0 +1,112 @@
+const enabled = process.env.RUN_STORAGE_INTEGRATION === '1';
+const suite = enabled ? describe : describe.skip;
+
+suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
+  jest.setTimeout(30000);
+  const { randomUUID } = require('node:crypto');
+  const email = () => randomUUID() + '@example.test';
+  const password = 'integration-password-123';
+  const addresses = [];
+  let app, prisma, redis, request, hashPassword, authenticator;
+  const bearer = token => 'Bearer ' + token;
+  const register = async agent => {
+    const address = email();
+    addresses.push(address);
+    const res = await agent.post('/auth/register').send({email:address,password,firstName:'Integration'}).expect(201);
+    return {address,id:res.body.data.id};
+  };
+  const seed = async () => {
+    const address = email();
+    addresses.push(address);
+    const user = await prisma.user.create({data:{email:address,passwordHash:await hashPassword(password),isEmailVerified:true}});
+    return {address,id:user.id};
+  };
+  const login = async (agent,address,pass=password) =>
+    (await agent.post('/auth/login').send({email:address,password:pass}).expect(200)).body.data;
+
+  beforeAll(async () => {
+    const database = new URL(process.env.DATABASE_URL || 'postgresql://invalid/invalid');
+    if (process.env.NODE_ENV !== 'test' || database.pathname !== '/authforge_test' ||
+        !['localhost','127.0.0.1'].includes(database.hostname)) {
+      throw new Error('HTTP integration tests require a disposable local authforge_test database');
+    }
+    app = require('../dist/app').default;
+    ({prisma} = require('../dist/utils/prisma'));
+    ({redis} = require('../dist/utils/redis'));
+    ({hashPassword} = require('../dist/utils/hash'));
+    ({authenticator} = require('otplib'));
+    request = require('supertest');
+    await prisma.$connect();
+    await redis.ping();
+  });
+
+  afterAll(async () => {
+    try {
+      if (prisma) await prisma.user.deleteMany({where:{email:{in:addresses}}});
+    } finally {
+      if (prisma) await prisma.$disconnect();
+      if (redis) await redis.quit();
+    }
+  });
+
+  test('register, verify email, sign in, rotate session, sign out', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await register(agent);
+    // Registration sends the verification email asynchronously.
+    let verification;
+    for (let i=0; i<40 && !verification; i++) {
+      verification = await prisma.verificationToken.findFirst({where:{userId:id}});
+      if (!verification) await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    expect(verification).toBeTruthy();
+    await agent.post('/auth/verify-email').send({token:verification.token}).expect(200);
+    const res = await agent.post('/auth/login').send({email:address,password}).expect(200);
+    expect(res.headers['set-cookie'].join(';')).toMatch(/refreshToken=.*HttpOnly/i);
+    const oldAccess = res.body.data.accessToken;
+    const profile = await agent.get('/auth/profile').set('Authorization',bearer(oldAccess)).expect(200);
+    expect(profile.body.data).toMatchObject({id,email:address,isEmailVerified:true});
+    expect(profile.body.data).not.toHaveProperty('passwordHash');
+    expect(profile.body.data).not.toHaveProperty('mfaSecret');
+    const refresh = await agent.post('/auth/refresh').expect(200);
+    const newAccess = refresh.body.data.accessToken;
+    expect(newAccess).not.toBe(oldAccess);
+    await agent.get('/auth/profile').set('Authorization',bearer(oldAccess)).expect(401);
+    await agent.get('/auth/profile').set('Authorization',bearer(newAccess)).expect(200);
+    await agent.post('/auth/logout').set('Authorization',bearer(newAccess)).expect(200);
+    await agent.get('/auth/profile').set('Authorization',bearer(newAccess)).expect(401);
+  });
+
+  test('reset invalidates sessions and accepts the new password only', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await seed();
+    const first = await login(agent,address);
+    await agent.post('/auth/forgot-password').send({email:address}).expect(200);
+    const reset = await prisma.passwordResetToken.findFirst({where:{userId:id}});
+    expect(reset).toBeTruthy();
+    const nextPassword = 'new-integration-password-456';
+    await agent.post('/auth/reset-password').send({token:reset.token,newPassword:nextPassword}).expect(200);
+    await agent.get('/auth/profile').set('Authorization',bearer(first.accessToken)).expect(401);
+    await agent.post('/auth/reset-password').send({token:reset.token,newPassword:nextPassword}).expect(400);
+    await agent.post('/auth/login').send({email:address,password}).expect(401);
+    expect((await login(agent,address,nextPassword)).accessToken).toBeTruthy();
+  });
+
+  test('MFA-enabled account cannot obtain full session until TOTP verification', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await seed();
+    const secret = authenticator.generateSecret();
+    await prisma.user.update({where:{id},data:{mfaEnabled:true,mfaSecret:secret}});
+    const challenge = await login(agent,address);
+    expect(challenge.mfaRequired).toBe(true);
+    expect(challenge.mfaToken).toBeTruthy();
+    expect(challenge.accessToken).toBeUndefined();
+    const complete = await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(200);
+    expect(complete.body.data.accessToken).toBeTruthy();
+    await agent.get('/auth/profile').set('Authorization',bearer(complete.body.data.accessToken)).expect(200);
+    await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(401);
+  });
+
+  test('malformed JSON is rejected without a server error', async () => {
+    await request(app).post('/auth/login').set('Content-Type','application/json').send('{').expect(400);
+  });
+});
