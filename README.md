@@ -8,7 +8,7 @@ AuthForge is a full-stack identity engineering project that brings account regis
 [![Frontend CI](https://github.com/ali0786mehdi/Authforge/actions/workflows/frontend.yml/badge.svg)](https://github.com/ali0786mehdi/Authforge/actions/workflows/frontend.yml)
 [![Runtime CI](https://github.com/ali0786mehdi/Authforge/actions/workflows/runtime.yml/badge.svg)](https://github.com/ali0786mehdi/Authforge/actions/workflows/runtime.yml)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [API reference](docs/API.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Verification](#verification)
+[Quick start](#quick-start) · [Architecture](#architecture) · [API reference](docs/API.md) · [OpenAPI contract](docs/openapi.json) · [Deployment guide](docs/DEPLOYMENT.md) · [Verification](#verification)
 
 ## Why AuthForge?
 
@@ -230,7 +230,8 @@ Authforge/
 
 AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard currently stores short-lived access tokens in browser localStorage; MFA secrets are encrypted using AES-256-GCM; legacy plaintext secrets are upgraded after successful verification. Independent security review is necessary before using it for high-risk workloads.
 
-- [ ] OpenAPI / Swagger specification
+- [x] OpenAPI 3.0 contract (importable into Swagger tools)
+- [ ] Hosted interactive API explorer
 - [ ] Browser token storage hardening and planned MFA key rotation
 - [ ] Explicit authenticated provider account linking
 - [ ] Structured security audit events and observability
