@@ -115,6 +115,9 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     expect(challenge.accessToken).toBeUndefined();
     const complete = await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(200);
     expect(complete.body.data.accessToken).toBeTruthy();
+    const migrated = await prisma.user.findUnique({where:{id}});
+    expect(migrated.mfaSecret).toMatch(/^v1:/);
+    expect(migrated.mfaSecret).not.toContain(secret);
     await agent.get('/auth/profile').set('Authorization',bearer(complete.body.data.accessToken)).expect(200);
     await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(401);
   });

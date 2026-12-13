@@ -1,4 +1,5 @@
 import { authenticator } from 'otplib';
+import { encryptMfaSecret, decryptMfaSecret, isLegacyMfaSecret } from '../utils/mfa-crypto';
 import QRCode from 'qrcode';
 import { userRepository } from '../repositories/user.repository';
 import { ApiError } from '../utils/ApiError';
@@ -19,7 +20,8 @@ export class MfaService {
     const otpauth = authenticator.keyuri(user.email, 'AuthForge', secret);
 
     // Save the secret temporarily, but do not enable MFA yet
-    await userRepository.update(userId, { mfaSecret: secret });
+    const saved = await userRepository.storeMfaEnrollment(userId, encryptMfaSecret(secret, userId));
+    if (!saved) throw new ApiError(409, 'MFA is already enabled');
 
     // Generate the QR code data URL
     const qrCodeUrl = await QRCode.toDataURL(otpauth);
@@ -33,14 +35,18 @@ export class MfaService {
       throw new ApiError(400, 'MFA setup not initiated');
     }
 
-    const isValid = authenticator.verify({ token: code, secret: user.mfaSecret });
+    if (user.mfaEnabled) throw new ApiError(409, 'MFA is already enabled');
+    const secret = decryptMfaSecret(user.mfaSecret, userId);
+    const isValid = authenticator.verify({ token: code, secret });
 
     if (!isValid) {
       throw new ApiError(400, 'Invalid verification code');
     }
 
     // Mark MFA as fully enabled
-    await userRepository.update(userId, { mfaEnabled: true });
+    const encrypted = isLegacyMfaSecret(user.mfaSecret) ? encryptMfaSecret(secret, userId) : user.mfaSecret;
+    const enabled = await userRepository.enableMfa(userId, user.mfaSecret, encrypted);
+    if (!enabled) throw new ApiError(409, 'MFA enrollment changed; restart setup');
 
     return { message: 'MFA enabled successfully' };
   }

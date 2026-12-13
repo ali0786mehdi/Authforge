@@ -18,6 +18,27 @@ export class UserRepository {
     return prisma.user.update({ where: { id }, data });
   }
 
+  async storeMfaEnrollment(id: string, secret: string): Promise<boolean> {
+    const result = await prisma.user.updateMany({ where: { id, mfaEnabled: false }, data: { mfaSecret: secret } });
+    return result.count === 1;
+  }
+
+  async enableMfa(id: string, expected: string, encrypted: string): Promise<boolean> {
+    const result = await prisma.user.updateMany({
+      where: { id, mfaEnabled: false, mfaSecret: expected },
+      data: { mfaEnabled: true, mfaSecret: encrypted },
+    });
+    return result.count === 1;
+  }
+
+  async upgradeMfaSecret(id: string, expected: string, encrypted: string): Promise<boolean> {
+    const result = await prisma.user.updateMany({
+      where: { id, mfaEnabled: true, mfaSecret: expected },
+      data: { mfaSecret: encrypted },
+    });
+    return result.count === 1;
+  }
+
   async delete(id: string): Promise<User> {
     return prisma.user.delete({ where: { id } });
   }

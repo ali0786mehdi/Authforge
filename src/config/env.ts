@@ -10,6 +10,7 @@ const envSchema = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters long"),
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be at least 32 characters long"),
+  MFA_ENCRYPTION_KEY: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
@@ -25,6 +26,8 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().default('AuthForge <noreply@authforge.dev>'),
 }).refine(values => values.JWT_SECRET !== values.JWT_REFRESH_SECRET, {
   message: 'JWT secrets must be different', path: ['JWT_REFRESH_SECRET'],
+}).refine(values => values.NODE_ENV !== 'production' || Boolean(values.MFA_ENCRYPTION_KEY), {
+  message: 'MFA_ENCRYPTION_KEY is required in production', path: ['MFA_ENCRYPTION_KEY'],
 });
 
 const _env = envSchema.safeParse(process.env);
