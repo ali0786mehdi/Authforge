@@ -48,11 +48,12 @@ export class AuthController {
     const { userId, sessionId } = (req as any).user;
     const authHeader = req.headers.authorization as string | undefined;
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const match = authHeader?.match(/^Bearer ([^\s]+)$/i);
+    if (!match) {
       throw new ApiError(401, 'Unauthorized: Missing or invalid token');
     }
 
-    const accessToken = authHeader.split(' ')[1];
+    const accessToken = match[1];
 
     await authService.logout(userId, sessionId, accessToken);
 
@@ -110,9 +111,11 @@ export class AuthController {
     if (!isValid) throw new ApiError(400, 'Invalid current password');
 
     const newPasswordHash = await hashPassword(newPassword);
-    await userRepository.update(userId, { passwordHash: newPasswordHash });
+    const changed = await userRepository.changePasswordAndRevokeSessions(userId, user.passwordHash, newPasswordHash);
+    if (!changed) throw new ApiError(409, 'Password changed concurrently; sign in again');
+    res.clearCookie('refreshToken', { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: 'strict', path: '/' });
 
-    res.status(200).json({ status: 'success', message: 'Password updated successfully' });
+    res.status(200).json({ status: 'success', message: 'Password updated successfully. Sign in again on all devices.' });
   }
 
   async deleteAccount(req: Request, res: Response) {
