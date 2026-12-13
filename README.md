@@ -23,7 +23,7 @@ AuthForge explores these problems through a layered backend, persistent session 
 | Identity | Registration, password login, profile management, account deletion |
 | Sessions | Short-lived JWT access tokens, rotating refresh cookies, session expiry and revocation |
 | Social login | Google and GitHub OAuth callbacks with browser-bound, expiring, single-use state and verified provider email |
-| MFA | TOTP enrollment, challenge verification and atomic challenge consumption |
+| MFA | TOTP enrollment, AES-256-GCM secret storage, challenge verification and atomic challenge consumption |
 | Recovery | Email verification and password reset with SHA-256 token digests at rest |
 | Authorization | Organization membership and Owner, Admin, Member roles |
 | Abuse prevention | Atomic Redis-backed rate limits shared across API instances |
@@ -91,7 +91,7 @@ cd Authforge
 npm ci
 ```
 
-Copy the environment template to `.env` (`cp .env.example .env` on Bash; `Copy-Item .env.example .env` in PowerShell). Replace both JWT secrets with independent random values:
+Copy the environment template to `.env` (`cp .env.example .env` on Bash; `Copy-Item .env.example .env` in PowerShell). Replace both JWT secrets and set MFA_ENCRYPTION_KEY with independent random values:
 
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -228,10 +228,10 @@ Authforge/
 
 ## Scope and roadmap
 
-AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard currently stores short-lived access tokens in browser localStorage; MFA secrets are stored without application-level encryption. Independent security review is necessary before using it for high-risk workloads.
+AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard currently stores short-lived access tokens in browser localStorage; MFA secrets are encrypted using AES-256-GCM; legacy plaintext secrets are upgraded after successful verification. Independent security review is necessary before using it for high-risk workloads.
 
 - [ ] OpenAPI / Swagger specification
-- [ ] Encrypted MFA secret storage and browser token storage hardening
+- [ ] Browser token storage hardening and planned MFA key rotation
 - [ ] Explicit authenticated provider account linking
 - [ ] Structured security audit events and observability
 - [ ] Development dependency remediation
