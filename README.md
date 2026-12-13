@@ -228,11 +228,12 @@ Authforge/
 
 ## Scope and roadmap
 
-AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard currently stores short-lived access tokens in browser localStorage; MFA secrets are encrypted using AES-256-GCM; legacy plaintext secrets are upgraded after successful verification. Independent security review is necessary before using it for high-risk workloads.
+AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard keeps access tokens in memory and restores sessions using HttpOnly refresh cookies; MFA secrets are encrypted using AES-256-GCM; legacy plaintext secrets are upgraded after successful verification. Independent security review is necessary before using it for high-risk workloads.
 
 - [x] OpenAPI 3.0 contract (importable into Swagger tools)
 - [ ] Hosted interactive API explorer
-- [ ] Browser token storage hardening and planned MFA key rotation
+- [x] Memory-only browser access tokens
+- [ ] Planned MFA key rotation and broader cross-tab session coordination
 - [ ] Explicit authenticated provider account linking
 - [ ] Structured security audit events and observability
 - [ ] Development dependency remediation
