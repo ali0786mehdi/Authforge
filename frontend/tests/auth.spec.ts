@@ -62,11 +62,11 @@ test('successful login never persists access token and reload restores session f
   await page.getByLabel('Password',{exact:true}).fill('test-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole('button',{name:/logout|sign out/i})).toBeVisible();
+  await expect(page.getByRole('button',{name:/log\s*out|sign out/i})).toBeVisible();
   expect(await page.evaluate(()=>[localStorage.getItem('accessToken'),sessionStorage.getItem('accessToken')])).toEqual([null,null]);
   expect(refreshed).toBe(false);
   await page.reload();
-  await expect(page.getByRole('button',{name:/logout|sign out/i})).toBeVisible();
+  await expect(page.getByRole('button',{name:/log\s*out|sign out/i})).toBeVisible();
   expect(refreshed).toBe(true);
   expect(await page.evaluate(()=>localStorage.getItem('accessToken'))).toBeNull();
 });
