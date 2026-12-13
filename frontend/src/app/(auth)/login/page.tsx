@@ -44,6 +44,7 @@ export default function LoginPage() {
       clearAccessToken()
       setMfaRequired(true)
     }
+    if (params.get("passwordChanged") === "1") clearAccessToken()
     if (params.has("error")) setError("OAuth sign-in failed. Please use your existing sign-in method or try again.")
   }, [])
 
