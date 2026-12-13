@@ -17,16 +17,17 @@ cp .env.production.example .env.production
 chmod 600 .env.production
 ```
 
-Generate four independent values, one for each secret:
+Generate five independent values, one for each secret:
 
 ```sh
 openssl rand -hex 32
 openssl rand -hex 32
 openssl rand -hex 32
 openssl rand -hex 32
+openssl rand -hex 32
 ```
 
-Edit `.env.production`: set APP_DOMAIN, API_DOMAIN, POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET and JWT_REFRESH_SECRET. Keep this file outside Git history. Hex database/cache passwords avoid URI escaping issues. Do not regenerate these values on every deployment.
+Edit `.env.production`: set APP_DOMAIN, API_DOMAIN, POSTGRES_PASSWORD, REDIS_PASSWORD, JWT_SECRET JWT_REFRESH_SECRET and MFA_ENCRYPTION_KEY. Keep this file outside Git history. Hex database/cache passwords avoid URI escaping issues. Do not regenerate these values on every deployment.
 
 ## 3. Optional external providers
 
@@ -78,4 +79,6 @@ Keep previous deploy revisions and schema-compatible rollback plans. Never run `
 
 ## Limitations
 
-The checked-in deployment uses one directly exposed Caddy proxy; TRUST_PROXY_HOPS=1 assumes exactly that topology and the API is not reachable directly from the public internet. Reconfigure trusted proxies if inserting a CDN or another proxy. Next.js public API URL is baked into the frontend image at build time. AuthForge currently supports its own dashboard and APIs; it is not an OAuth authorization server for issuing third-party client credentials, not an OpenID Connect provider, and does not implement SAML. Browser storage, MFA secret encryption, live provider integration, production load testing and independent security review require further attention before handling high-risk workloads.
+The checked-in deployment uses one directly exposed Caddy proxy; TRUST_PROXY_HOPS=1 assumes exactly that topology and the API is not reachable directly from the public internet. Reconfigure trusted proxies if inserting a CDN or another proxy. Next.js public API URL is baked into the frontend image at build time. AuthForge currently supports its own dashboard and APIs; it is not an OAuth authorization server for issuing third-party client credentials, not an OpenID Connect provider, and does not implement SAML. Browser storage, live provider integration, production load testing and independent security review require further attention before handling high-risk workloads.
+
+MFA_ENCRYPTION_KEY is a separate 64-character hexadecimal encryption key. Preserve it securely across restarts and include it in protected backup procedures. Losing it prevents decryption of enrolled MFA secrets; rotating it requires a planned re-encryption process. Legacy plaintext MFA secrets are upgraded after successful verification, not by a bulk migration.
