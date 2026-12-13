@@ -64,9 +64,12 @@ function refreshAccessToken(): Promise<string> {
     return token;
   };
   // Serialize refresh-cookie rotation across same-origin tabs when supported.
-  const pending = typeof navigator !== 'undefined' && navigator.locks
-    ? navigator.locks.request('authforge-refresh', perform)
-    : perform();
+  const pending: Promise<string> = (async () => {
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      return await navigator.locks.request('authforge-refresh', perform);
+    }
+    return await perform();
+  })();
   refreshPromise = pending;
   pending.then(() => {
     if (refreshPromise === pending) refreshPromise = null;
