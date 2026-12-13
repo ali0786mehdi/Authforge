@@ -6,7 +6,8 @@ import { ApiError } from '../utils/ApiError';
 import { redis } from '../utils/redis';
 import { emailVerificationService } from './email-verification.service';
 import crypto from 'crypto';
-import authenticator from 'otplib'; // otplib might import differently depending on default export
+import { authenticator } from 'otplib';
+import { decryptMfaSecret, encryptMfaSecret, isLegacyMfaSecret } from '../utils/mfa-crypto';
 
 export class AuthService {
   async register(data: any) {
@@ -72,11 +73,16 @@ export class AuthService {
     }
 
     // 2. Verify TOTP code using otplib
-    const authenticatorObj = require('otplib').authenticator;
-    const isValid = authenticatorObj.verify({ token: code, secret: user.mfaSecret });
+    const secret = decryptMfaSecret(user.mfaSecret, user.id);
+    const isValid = authenticator.verify({ token: code, secret });
 
     if (!isValid) {
       throw new ApiError(401, 'Invalid MFA code');
+    }
+
+    if (isLegacyMfaSecret(user.mfaSecret)) {
+      const upgraded = await userRepository.upgradeMfaSecret(user.id, user.mfaSecret, encryptMfaSecret(secret, user.id));
+      if (!upgraded) throw new ApiError(409, 'MFA state changed; sign in again');
     }
 
     // Atomically consume the challenge so concurrent requests cannot reuse it.
