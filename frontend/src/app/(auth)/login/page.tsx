@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import Link from "next/link"
-import { api, API_BASE_URL } from "@/lib/api"
+import { api, API_BASE_URL, setAccessToken, clearAccessToken } from "@/lib/api"
+import { useQueryClient } from "@tanstack/react-query"
 import { useRouter } from "next/navigation"
 
 const GoogleIcon = () => (
@@ -27,6 +28,7 @@ const GitHubIcon = () => (
 
 export default function LoginPage() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
@@ -39,7 +41,7 @@ export default function LoginPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get("mfa") === "1") {
-      localStorage.removeItem("accessToken")
+      clearAccessToken()
       setMfaRequired(true)
     }
     if (params.has("error")) setError("OAuth sign-in failed. Please use your existing sign-in method or try again.")
@@ -54,17 +56,20 @@ export default function LoginPage() {
       if (mfaRequired) {
         const response = await api.post("/auth/mfa/login", { ...(mfaToken ? { mfaToken } : {}), code: mfaCode })
         const { accessToken } = response.data.data
-        localStorage.setItem("accessToken", accessToken)
+        setAccessToken(accessToken)
+        queryClient.clear()
         router.push("/dashboard")
       } else {
         const response = await api.post("/auth/login", { email, password })
         const data = response.data.data
 
         if (data.mfaRequired) {
+          clearAccessToken()
           setMfaRequired(true)
           setMfaToken(data.mfaToken)
         } else {
-          localStorage.setItem("accessToken", data.accessToken)
+          setAccessToken(data.accessToken)
+          queryClient.clear()
           router.push("/dashboard")
         }
       }
