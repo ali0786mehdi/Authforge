@@ -1,398 +1,243 @@
-# 🔐 AuthForge
+# AuthForge
 
-<div align="center">
+**Self-hosted authentication, session management, and organization-level authorization.**
 
-### Enterprise-Grade Authentication & Authorization Service
+AuthForge is a full-stack identity engineering project that brings account registration, password and social sign-in, multi-factor authentication, account recovery, and role-based access control into a single service. It includes a Next.js dashboard, a TypeScript REST API, and a reproducible Docker deployment.
 
-An authentication and authorization engineering project built with **TypeScript**, **Express**, **PostgreSQL**, **Prisma**, and **Redis**. AuthForge centralizes identity management, session handling, authorization, and security best practices into a standalone microservice that can be integrated into any application.
+[![Backend CI](https://github.com/ali0786mehdi/Authforge/actions/workflows/ci.yml/badge.svg)](https://github.com/ali0786mehdi/Authforge/actions/workflows/ci.yml)
+[![Frontend CI](https://github.com/ali0786mehdi/Authforge/actions/workflows/frontend.yml/badge.svg)](https://github.com/ali0786mehdi/Authforge/actions/workflows/frontend.yml)
+[![Runtime CI](https://github.com/ali0786mehdi/Authforge/actions/workflows/runtime.yml/badge.svg)](https://github.com/ali0786mehdi/Authforge/actions/workflows/runtime.yml)
 
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript)
-![Node](https://img.shields.io/badge/Node.js-22+-green?style=for-the-badge&logo=node.js)
-![Express](https://img.shields.io/badge/Express.js-Backend-black?style=for-the-badge&logo=express)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-blue?style=for-the-badge&logo=postgresql)
-![Redis](https://img.shields.io/badge/Redis-Cache-red?style=for-the-badge&logo=redis)
-![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker)
+[Quick start](#quick-start) · [Architecture](#architecture) · [API reference](docs/API.md) · [Deployment guide](docs/DEPLOYMENT.md) · [Verification](#verification)
 
-[API & operations guide](docs/API.md) •
-[Deployment guide](docs/DEPLOYMENT.md) •
-[Architecture](#architecture) •
-[Installation](#installation) •
-[API](#api-overview)
+## Why AuthForge?
 
-</div>
+Building authentication is more than issuing a JWT. A dependable identity service must handle token replay, concurrent session rotation, recovery-token exposure, organization boundaries, provider callbacks, and abuse across multiple instances.
 
----
+AuthForge explores these problems through a layered backend, persistent session records, atomic database operations, shared Redis security state, and automated regression tests. It is intended as a reusable foundation for applications that integrate its REST API, not a drop-in replacement for a standards-compliant identity provider.
 
-# 📖 Overview
+## Capabilities
 
-AuthForge is a standalone authentication and authorization service designed for modern distributed applications.
+| Area | Implemented behavior |
+| --- | --- |
+| Identity | Registration, password login, profile management, account deletion |
+| Sessions | Short-lived JWT access tokens, rotating refresh cookies, session expiry and revocation |
+| Social login | Google and GitHub OAuth callbacks with browser-bound, expiring, single-use state and verified provider email |
+| MFA | TOTP enrollment, challenge verification and atomic challenge consumption |
+| Recovery | Email verification and password reset with SHA-256 token digests at rest |
+| Authorization | Organization membership and Owner, Admin, Member roles |
+| Abuse prevention | Atomic Redis-backed rate limits shared across API instances |
+| Operations | Structured logs, health endpoint, database migrations, CI and Docker deployment |
 
-Instead of implementing authentication logic inside every project, AuthForge provides a centralized identity platform responsible for:
+Live OAuth and SMTP functionality requires separately configured provider credentials.
 
-- User Authentication
-- Authorization
-- Session Management
-- JWT Token Lifecycle
-- Refresh Token Rotation
-- Password Security
-- Role-Based Access Control
-- Secure API Access
-
-Its stateless architecture makes it suitable for monoliths, microservices, SaaS platforms, and enterprise applications.
-
----
-
-# ✨ Features
-
-- 🔐 JWT Authentication
-- 🔄 Refresh Token Rotation
-- 🚫 Session Revocation
-- 🔑 Secure Password Hashing (bcrypt)
-- 👥 Role-Based Authorization (RBAC)
-- 📦 Modular Service-Repository Architecture
-- ⚡ Redis Session Management
-- 🛡 Zod Request Validation
-- 📄 Structured Logging with Pino
-- 🐳 Docker & Docker Compose Support
-- 🧪 Production-Ready Code Structure
-- 📈 Scalable Stateless API
-
----
-
-# 🏗 Engineering Highlights
-
-## Security First
-
-- JWT Access & Refresh Tokens
-- Refresh Token Rotation
-- bcrypt Password Hashing
-- Secure HTTP-only Cookies
-- Redis Token Blacklisting
-- Zod Input Validation
-
----
-
-## Scalability
-
-- Stateless REST API
-- Redis-backed Session Store
-- Horizontal Scaling Ready
-- Layered Architecture
-- Independent Authentication Service
-
----
-
-## Maintainability
-
-- Service Layer
-- Repository Pattern
-- Strict TypeScript
-- Prisma ORM
-- Modular Folder Structure
-- Easy Testing
-
----
-
-# 🛠 Tech Stack
-
-| Category | Technology |
-|-----------|------------|
-| Language | TypeScript (Strict Mode) |
-| Runtime | Node.js v22+ |
-| Framework | Express.js |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Cache | Redis |
-| Validation | Zod |
-| Authentication | JWT |
-| Password Hashing | bcrypt |
-| Logging | Pino |
-| Containerization | Docker |
-| Package Manager | npm |
-
----
-
-# 🏛 Architecture
+## Architecture
 
 ```mermaid
-graph TD
-
-A[Client Application] --> B[AuthForge API]
-
-B --> C[Controllers]
-
-C --> D[Service Layer]
-
-D --> E[Repository Layer]
-
-E --> F[(PostgreSQL)]
-
-D --> G[(Redis)]
-
-D --> H[JWT Service]
-
-D --> I[Email/OAuth Providers]
+flowchart TD
+    Browser[Browser] --> Proxy[Caddy HTTPS reverse proxy]
+    Proxy --> Web[Next.js dashboard]
+    Proxy --> API[Express REST API]
+    Web -->|HTTPS and credentials| API
+    API --> Middleware[Validation / authentication / rate limits]
+    Middleware --> Controllers
+    Controllers --> Services
+    Services --> Repositories
+    Repositories --> DB[(PostgreSQL)]
+    Middleware --> Cache[(Redis)]
+    Services --> Cache
+    Services --> Providers[Google / GitHub / SMTP]
 ```
 
----
+PostgreSQL is the durable source of truth for users, memberships, OAuth identities, sessions and recovery-token digests. Redis maintains expiring rate-limit counters, token blacklists and single-use authentication challenges. API instances share these stores rather than relying on local session state.
 
-# 📂 Project Structure
+### Authentication lifecycle
 
-```
-src/
-│
-├── controllers/
-├── services/
-├── repositories/
-├── routes/
-├── middleware/
-├── validators/
-├── config/
-├── utils/
-├── prisma/
-├── types/
-└── app.ts
-```
+1. The client submits credentials. Rate limits and request validation run before authentication.
+2. The service verifies the bcrypt password hash. Accounts with MFA receive a temporary challenge, not a full session.
+3. Successful authentication creates a session and issues a 15-minute access token and a seven-day HttpOnly refresh cookie.
+4. Protected requests validate token type, signature, expiration and active session ownership.
+5. Refresh atomically revokes the previous session and creates its replacement. Logout and successful password reset revoke sessions.
 
----
+### Security decisions
 
-# 🔐 Security Principles
+- Separate JWT secrets and explicit token purposes prevent access, refresh and MFA tokens from being used interchangeably.
+- Refresh rotation and recovery-token consumption use conditional database transactions.
+- OAuth state is bound to the browser and consumed once. Existing accounts are not silently linked by email.
+- Recovery tokens are stored as SHA-256 digests; raw tokens are sent only through the email delivery path. Old plaintext recovery links issued before the migration require replacement.
+- Organization routes enforce membership, roles and matching path/header identifiers.
+- Validated request bodies discard unknown properties; new passwords are bounded to bcrypt's 72-byte limit.
+- Production cookies use HttpOnly and Secure attributes; same-site frontend and API deployment is required.
+- Redis rate limiting fails closed on store failure. Authentication headers and cookies are redacted from structured logs.
 
-## JWT Authentication
+## Technology stack
 
-Short-lived Access Tokens are used for API authorization.
+| Layer | Technologies |
+| --- | --- |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS, Framer Motion, TanStack Query |
+| Backend | Node.js 22, Express, TypeScript, Zod |
+| Storage | PostgreSQL, Prisma, Redis |
+| Security | JWT (HS256), bcrypt, OAuth 2.0 sign-in, TOTP |
+| Verification | Jest, Supertest, Playwright, GitHub Actions |
+| Deployment | Docker, Docker Compose, Caddy |
 
----
+## Quick start
 
-## Refresh Token Rotation
-
-Every refresh request:
-
-- Invalidates the previous refresh token
-- Issues a new refresh token
-- Prevents replay attacks
-
----
-
-## Password Protection
-
-Passwords are secured using:
-
-- bcrypt
-- Salted Hashing
-- Configurable Cost Factor
-
----
-
-## Session Revocation
-
-PostgreSQL stores session records and revocation state; Redis supports access-token blacklisting and single-use MFA/OAuth challenges, enabling:
-
-- Instant Logout
-- Session Expiration
-- Multi-device Session Control
-
----
-
-## Input Validation
-
-Core authentication request bodies are validated and sanitized using Zod; remaining routes need ongoing validation coverage.
-
----
-
-# 🚀 Installation
-
-## Prerequisites
-
-- Node.js v22+
-- Docker
-- Docker Compose
-- PostgreSQL
-- Redis
-
----
-
-## Clone Repository
+**Requirements:** Node.js 22, npm, Docker Engine or Docker Desktop, and Docker Compose v2.
 
 ```bash
-git clone https://github.com/ali0786mehdi/authforge.git
-
-cd authforge
-```
-
----
-
-## Install Dependencies
-
-```bash
+git clone https://github.com/ali0786mehdi/Authforge.git
+cd Authforge
 npm ci
 ```
 
----
-
-## Configure Environment
-
-Create a `.env` file.
-
-Example:
-
-```env
-DATABASE_URL=
-
-REDIS_URL=
-
-JWT_SECRET=
-
-JWT_REFRESH_SECRET=
-
-PORT=5000
-```
-
----
-
-## Start Infrastructure
+Copy the environment template to `.env` (`cp .env.example .env` on Bash; `Copy-Item .env.example .env` in PowerShell). Replace both JWT secrets with independent random values:
 
 ```bash
-docker-compose up -d
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
----
+Run that command separately for each secret. The example PostgreSQL and Redis URLs match the local Compose services. Never commit actual credentials.
 
-## Initialize a disposable local database
+Start the infrastructure and initialize a **fresh** local database:
 
 ```bash
+docker compose up -d
 npx prisma migrate deploy
-```
-
-The same checked-in migration is verified in CI. For an existing database initialized with db push, follow the baselining guidance in the deployment guide.
-
----
-
-## Generate Prisma Client
-
-```bash
-npx prisma generate
-```
-
----
-
-## Start Development Server
-
-```bash
+npm run build
 npm run dev
 ```
 
----
+In a second terminal, from the repository root:
 
-# 📌 API Overview
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-| Method | Endpoint | Description |
-|----------|-------------------------|----------------------------|
-| POST | /auth/register | Register User |
-| POST | /auth/login | Login |
-| POST | /auth/logout | Logout |
-| POST | /auth/refresh | Refresh Access Token |
-| GET | /auth/profile | Get Current User |
-| PATCH | /auth/profile | Update Profile |
-| PATCH | /auth/password | Change Password |
-| DELETE | /auth/account | Delete Account |
-| POST | /auth/verify-email | Verify Email Token |
-| POST | /auth/resend-verification | Resend Verification Email |
-| POST | /auth/forgot-password | Request Password Reset |
-| POST | /auth/reset-password | Reset Password with Token |
-| POST | /auth/mfa/setup | Initiate MFA Setup |
-| POST | /auth/mfa/verify-setup | Verify MFA Setup Code |
-| POST | /auth/mfa/login | MFA Login (TOTP) |
-| GET | /auth/oauth/google | Initiate Google OAuth |
-| GET | /auth/oauth/github | Initiate GitHub OAuth |
-| POST | /orgs | Create Organization |
-| GET | /orgs | List User Organizations |
-| GET | /orgs/:id/members | Get Organization Members |
-| POST | /orgs/:id/members | Add Organization Member |
+The frontend defaults to `http://localhost:3000`, the API to `http://localhost:5000`. Set `NEXT_PUBLIC_API_URL` in `frontend/.env.local` if the backend address differs. For local development without SMTP, verification and reset links are printed in development logs only; treat those logs as sensitive.
 
----
+| Address | Purpose |
+| --- | --- |
+| http://localhost:3000 | AuthForge dashboard |
+| http://localhost:5000/health | API liveness |
 
-# ⚙ Environment Variables
+For an existing database initialized with `prisma db push`, follow the migration baselining instructions in [the deployment guide](docs/DEPLOYMENT.md) before applying the initial migration.
 
-| Variable | Description |
-|-----------|------------|
-| DATABASE_URL | PostgreSQL Connection |
-| REDIS_URL | Redis Connection |
-| JWT_SECRET | Access Token Secret |
-| JWT_REFRESH_SECRET | Refresh Token Secret |
-| PORT | Server Port |
+## API
 
----
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/auth/register` | Create an account |
+| POST | `/auth/login` | Authenticate or obtain MFA challenge |
+| POST | `/auth/refresh` | Rotate refresh session |
+| POST | `/auth/logout` | Revoke session |
+| GET / PATCH | `/auth/profile` | View or update profile |
+| POST | `/auth/forgot-password` | Request recovery |
+| POST | `/auth/reset-password` | Reset password |
+| POST | `/auth/verify-email` | Confirm email |
+| POST | `/auth/mfa/login` | Complete MFA authentication |
+| GET | `/auth/oauth/google` | Start Google sign-in |
+| GET | `/auth/oauth/github` | Start GitHub sign-in |
+| GET / POST | `/orgs` | List or create organizations |
+| GET / POST | `/orgs/:id/members` | List or add members |
 
-# 📊 Design Goals
+Protected routes accept `Authorization: Bearer <access-token>`. Browser refresh requests require credentials so the refresh cookie is included. Organization member routes also require an `X-Organization-Id` header matching the path.
 
-- High Security
-- High Availability
-- Scalability
-- Clean Architecture
-- Maintainability
-- Separation of Concerns
-- Production Readiness
+See the [complete API and operations reference](docs/API.md) for request fields and authentication behavior.
 
----
+## Verification
 
-# 🚧 Roadmap
+```bash
+npm ci
+npm run build
+npm test -- --runInBand
+```
 
-- [x] OAuth (Google)
-- [x] GitHub OAuth
-- [x] Email Verification
-- [x] Password Reset
-- [x] Multi-Factor Authentication
-- [x] Rate Limiting
-- [ ] Audit Logs
-- [x] API and operations reference
+For the frontend browser tests, use a separate terminal:
+
+```bash
+cd frontend
+npm ci
+NEXT_PUBLIC_API_URL=http://localhost:3000 npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+On PowerShell, set `$env:NEXT_PUBLIC_API_URL = "http://localhost:3000"` before building instead of the inline Bash assignment.
+
+The protected main branch requires five CI jobs:
+
+| Check | Verification |
+| --- | --- |
+| build | Backend compilation and regression tests |
+| storage-integration | Real PostgreSQL/Redis, migration equivalence, concurrent token use and HTTP authentication flows |
+| frontend | Production frontend build, Chromium tests and dependency audit |
+| docker | Non-root container execution, frontend image, proxy/Compose configuration and local runtime smoke tests |
+| dependency-audit | Backend production dependency advisories at moderate severity or higher |
+
+See [GitHub Actions](https://github.com/ali0786mehdi/Authforge/actions) for current results. Browser tests mock API responses; HTTP integration tests exercise real storage with test email delivery substituted.
+
+### Local benchmark
+
+```bash
+node scripts/benchmark-health.mjs
+```
+
+A bounded loopback-only benchmark measures 100 liveness requests at concurrency 10 and reports throughput, latency percentiles and errors. This is not a benchmark of password hashing, authenticated endpoints or production traffic.
+
+## Deployment
+
+The repository includes an HTTPS deployment stack for a fresh Linux VPS with two same-site DNS names, persistent PostgreSQL and Redis, a migration service, the API and frontend containers, and Caddy.
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+# Fill in domains, independent secrets, and optional provider credentials.
+docker compose --env-file .env.production -f compose.production.yml config --quiet
+docker compose --env-file .env.production -f compose.production.yml up -d --build
+```
+
+Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for DNS, TLS, OAuth callbacks, SMTP, backup, existing database migration and smoke-test instructions. Do not expose database or Redis ports to the internet. The included configuration assumes exactly one trusted Caddy proxy hop.
+
+## Repository layout
+
+```text
+Authforge/
+├── src/
+│   ├── controllers/    # HTTP request handling
+│   ├── services/       # Authentication and business logic
+│   ├── repositories/   # Database access and transactions
+│   ├── middleware/     # Authentication, RBAC and rate limits
+│   ├── routes/         # REST endpoints
+│   ├── validators/     # Input schemas
+│   ├── config/         # Environment configuration
+│   └── utils/          # JWT, Redis, logging and mail utilities
+├── frontend/           # Next.js dashboard and browser tests
+├── prisma/             # Schema and checked-in migrations
+├── tests/              # Backend unit and integration tests
+├── scripts/            # Local runtime benchmark
+├── deploy/             # Reverse proxy configuration
+├── docs/               # API and deployment guides
+├── .github/workflows/  # Required CI jobs
+├── Dockerfile
+├── docker-compose.yml
+└── compose.production.yml
+```
+
+## Scope and roadmap
+
+AuthForge is an engineering foundation, not a certified production identity provider. It does not currently implement an OAuth authorization server, OpenID Connect, SAML, or passkeys. The dashboard currently stores short-lived access tokens in browser localStorage; MFA secrets are stored without application-level encryption. Independent security review is necessary before using it for high-risk workloads.
+
 - [ ] OpenAPI / Swagger specification
-- [ ] WebAuthn / Passkeys
-- [ ] Kubernetes Deployment
+- [ ] Encrypted MFA secret storage and browser token storage hardening
+- [ ] Explicit authenticated provider account linking
+- [ ] Structured security audit events and observability
+- [ ] Development dependency remediation
+- [ ] Live provider integration tests and sustained authenticated load tests
+- [ ] Independent security assessment
 
----
+## Contributing
 
-# 🤝 Contributing
-
-Contributions are welcome!
-
-1. Fork the repository
-2. Create your feature branch
-
-```bash
-git checkout -b feature/my-feature
-```
-
-3. Commit your changes
-
-```bash
-git commit -m "Add new feature"
-```
-
-4. Push to your branch
-
-```bash
-git push origin feature/my-feature
-```
-
-5. Open a Pull Request
-
----
-
-## Verification and limitations
-
-Run `npm ci`, `npm run build`, and `npm test -- --runInBand` for backend checks. From `frontend/`, run `npm ci`, `npm run build`, `npx playwright install chromium`, and `npm run test:e2e` with the frontend verification configuration. CI also checks real PostgreSQL/Redis concurrency, the Docker runtime, and high/critical production advisories. See [API & operations guide](docs/API.md) for setup, cookie behavior, and a bounded local benchmark. The project is not a certified production identity provider; external OAuth/SMTP, distributed rate limiting, and production-scale performance need further verification.
-
-# 📜 License
-
-This project is licensed under the **MIT License**.
-
----
-
-<div align="center">
-
-### ⭐ If you find this project useful, consider giving it a star!
-
-Made with ❤️ using TypeScript, Express, PostgreSQL, Prisma & Redis
-
-</div>
+Create a feature or fix branch, make focused changes, and open a pull request. All required checks must pass before squash merging into the protected main branch. Include regression tests for security-sensitive changes; never include credentials, raw tokens or personal data in commits or reports.
