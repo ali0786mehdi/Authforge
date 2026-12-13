@@ -1,5 +1,7 @@
 # API and operations reference
 
+Machine-readable [OpenAPI 3.0 contract](openapi.json): import the file into a local Swagger Editor or compatible API client. The contract documents all 24 operations; it is not a hosted Swagger UI. Do not send real tokens to public documentation services.
+
 Base URL for local development: http://localhost:5000. JSON requests use Content-Type: application/json. Protected endpoints require Authorization: Bearer ACCESS_TOKEN. Browser clients must include credentials for refresh and OAuth cookies and use the configured FRONTEND_URL origin; deploy frontend and API on the same site for the existing SameSite cookie policy.
 
 ## Endpoint reference
@@ -45,8 +47,8 @@ An ADMIN may add a MEMBER; OWNER can grant OWNER, ADMIN or MEMBER. The target mu
 
 1. Copy .env.example to .env and provide distinct strong JWT secrets. Never commit .env.
 2. Start the local database and Redis: docker compose up -d. These development services bind to loopback.
-3. Run npm ci, npx prisma db push (only against a disposable development database), npm run build, npm test -- --runInBand.
+3. Run npm ci, npx prisma migrate deploy (against a fresh local database), npm run build, npm test -- --runInBand.
 4. Start the server using npm run dev. Check GET /health. This endpoint tests liveness, not database readiness.
 5. Run node scripts/benchmark-health.mjs for a bounded, loopback-only HTTP benchmark. It reports throughput, p50/p95/p99 and errors for 100 requests at concurrency 10. It is a liveness baseline, not a production authentication throughput measurement.
 
-CI checks backend compilation/unit tests, isolated storage concurrency, frontend browser smoke tests with mocked API, container startup and high/critical production dependency advisories. Live Google/GitHub OAuth, SMTP deliverability, distributed rate limits, production migrations, external penetration testing and sustained load remain unverified. Do not interpret passing CI as a security certification.
+CI checks backend compilation/unit tests, isolated HTTP and storage integration (including distributed rate limits and migration equivalence), frontend browser smoke tests with mocked API, container startup and production dependency advisories. Live Google/GitHub OAuth, SMTP deliverability, actual production migration and deployment, external penetration testing and sustained load remain unverified. Do not interpret passing CI as a security certification.
