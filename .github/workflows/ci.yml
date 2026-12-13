@@ -46,6 +46,7 @@ jobs:
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: test-access-secret-not-for-production-1234
       JWT_REFRESH_SECRET: test-refresh-secret-not-for-production-1234
+      MFA_ENCRYPTION_KEY: '1111111111111111111111111111111111111111111111111111111111111111'
       RUN_STORAGE_INTEGRATION: '1'
     steps:
       - uses: actions/checkout@v4
