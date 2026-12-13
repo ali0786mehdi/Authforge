@@ -18,6 +18,16 @@ export class UserRepository {
     return prisma.user.update({ where: { id }, data });
   }
 
+  async changePasswordAndRevokeSessions(id: string, expectedHash: string, passwordHash: string): Promise<boolean> {
+    return prisma.$transaction(async tx => {
+      const changed = await tx.user.updateMany({ where: { id, passwordHash: expectedHash }, data: { passwordHash } });
+      if (changed.count !== 1) return false;
+      await tx.session.updateMany({ where: { userId: id, isRevoked: false }, data: { isRevoked: true } });
+      await tx.passwordResetToken.deleteMany({ where: { userId: id } });
+      return true;
+    });
+  }
+
   async storeMfaEnrollment(id: string, secret: string): Promise<boolean> {
     const result = await prisma.user.updateMany({ where: { id, mfaEnabled: false }, data: { mfaSecret: secret } });
     return result.count === 1;

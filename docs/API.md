@@ -40,7 +40,7 @@ An ADMIN may add a MEMBER; OWNER can grant OWNER, ADMIN or MEMBER. The target mu
 - Successful password login returns status: success and data containing user and accessToken, and sets an HttpOnly refreshToken cookie. MFA-required login returns mfaRequired and mfaToken instead.
 - Submit a six-digit TOTP code with the MFA challenge to complete authentication. OAuth MFA uses a short-lived HttpOnly cookie rather than a token in the URL.
 - Access tokens expire after 15 minutes, refresh tokens after 7 days, MFA challenges after 5 minutes. Refresh rotates the session and cookie; do not replay an old refresh token.
-- Logout revokes the session. A successful password reset revokes existing sessions.
+- Logout revokes the session. A successful password reset or password change revokes existing sessions. Password change also clears the current refresh cookie and outstanding recovery tokens; sign in again on every device.
 - Response envelopes commonly use status, data or message. Errors use status: error and message; 400 indicates invalid request, 401 invalid authentication, 403 insufficient authorization, and 429 rate limiting.
 
 ## Local verification

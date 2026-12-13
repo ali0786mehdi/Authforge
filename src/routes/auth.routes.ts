@@ -23,7 +23,7 @@ router.use(authenticate);
 router.post('/logout', asyncHandler(authController.logout));
 router.get('/profile', asyncHandler(authController.getProfile));
 router.patch('/profile', validateRequest(updateProfileSchema), asyncHandler(authController.updateProfile));
-router.patch('/password', validateRequest(changePasswordSchema), asyncHandler(authController.changePassword));
+router.patch('/password', authLimiter, validateRequest(changePasswordSchema), asyncHandler(authController.changePassword));
 router.delete('/account', asyncHandler(authController.deleteAccount));
 
 export const authRoutes = router;

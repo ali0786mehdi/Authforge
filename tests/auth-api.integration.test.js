@@ -122,6 +122,28 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(401);
   });
 
+  test('password change revokes existing sessions and outstanding recovery tokens', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await seed();
+    const {generateAccessToken,generateRefreshToken}=require('../dist/utils/jwt');
+    const expiresAt=new Date(Date.now()+600000);
+    const a=await prisma.session.create({data:{userId:id,expiresAt}});
+    const b=await prisma.session.create({data:{userId:id,expiresAt}});
+    const first=generateAccessToken({userId:id,sessionId:a.id});
+    const other=generateAccessToken({userId:id,sessionId:b.id});
+    const refresh=generateRefreshToken({userId:id,sessionId:b.id});
+    await prisma.passwordResetToken.create({data:{userId:id,token:digest('obsolete'),expiresAt}});
+    const replacement='changed-password-987';
+    const result=await agent.patch('/auth/password').set('Authorization',bearer(first))
+      .send({currentPassword:password,newPassword:replacement}).expect(200);
+    expect(result.headers['set-cookie'].join(';')).toMatch(/refreshToken=;/);
+    await agent.get('/auth/profile').set('Authorization',bearer(first)).expect(401);
+    await agent.get('/auth/profile').set('Authorization',bearer(other)).expect(401);
+    await agent.post('/auth/refresh').set('Cookie','refreshToken='+refresh).expect(401);
+    expect(await prisma.passwordResetToken.count({where:{userId:id}})).toBe(0);
+    expect((await login(agent,address,replacement)).accessToken).toBeTruthy();
+  });
+
   test('malformed JSON is rejected without a server error', async () => {
     await request(app).post('/auth/login').set('Content-Type','application/json').send('{').expect(400);
   });

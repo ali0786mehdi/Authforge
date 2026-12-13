@@ -141,7 +141,10 @@ export default function DashboardPage() {
       setNewPassword("")
       setConfirmNewPassword("")
       setPasswordError("")
-      setTimeout(() => setPasswordMessage(""), 3000)
+      localStorage.removeItem("accessToken")
+      localStorage.removeItem("activeOrganizationId")
+      queryClient.clear()
+      router.replace("/login?passwordChanged=1")
     },
     onError: (err: any) => {
       setPasswordError(err.response?.data?.message || "Failed to change password")
