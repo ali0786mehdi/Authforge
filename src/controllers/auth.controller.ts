@@ -29,6 +29,7 @@ export class AuthController {
     const result = await authService.login(req.body, clientInfo);
 
     if (result.mfaRequired) {
+      res.clearCookie('refreshToken', { httpOnly: true, secure: env.NODE_ENV === 'production', sameSite: 'strict', path: '/' });
       return res.status(200).json({
         status: 'success',
         data: {
