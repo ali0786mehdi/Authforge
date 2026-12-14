@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query"
-import { api } from "@/lib/api"
+import { api, clearAccessToken } from "@/lib/api"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -141,7 +141,7 @@ export default function DashboardPage() {
       setNewPassword("")
       setConfirmNewPassword("")
       setPasswordError("")
-      localStorage.removeItem("accessToken")
+      clearAccessToken()
       localStorage.removeItem("activeOrganizationId")
       queryClient.clear()
       router.replace("/login?passwordChanged=1")
@@ -176,9 +176,10 @@ export default function DashboardPage() {
     setIsLoggingOut(true)
     try {
       await api.post("/auth/logout")
-      localStorage.removeItem("accessToken")
+      clearAccessToken()
       localStorage.removeItem("activeOrganizationId")
-      router.push("/login")
+      queryClient.clear()
+      router.replace("/login")
     } catch (err) {
       console.error("Logout failed", err)
     } finally {
@@ -220,6 +221,8 @@ export default function DashboardPage() {
       setMfaMessage(response.data.data.message)
       setIsMfaSetupMode(false)
       setMfaCode("")
+      setMfaSecret("")
+      setMfaQrCode("")
       queryClient.invalidateQueries({ queryKey: ["profile"] })
     } catch (err: any) {
       setMfaError(err.response?.data?.message || "Invalid code. Please try again.")
