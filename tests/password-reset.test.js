@@ -1,4 +1,5 @@
 const tx = {
+  $queryRaw: jest.fn(),
   passwordResetToken: { updateMany: jest.fn(), deleteMany: jest.fn() },
   user: { update: jest.fn() },
   session: { updateMany: jest.fn() },
@@ -12,6 +13,7 @@ const { passwordResetTokenRepository } = require('../dist/repositories/password-
 beforeEach(() => {
   jest.resetAllMocks();
   prisma.$transaction.mockImplementation(async (callback) => callback(tx));
+  tx.$queryRaw.mockResolvedValue([{ authVersion: 0 }]);
   tx.passwordResetToken.updateMany.mockResolvedValue({ count: 1 });
 });
 
@@ -21,7 +23,7 @@ test('a valid reset updates the password and revokes all existing sessions', asy
     where: { id: 'token-1', userId: 'user-1', isUsed: false, expiresAt: { gt: expect.any(Date) } },
     data: { isUsed: true },
   });
-  expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { passwordHash: 'new-hash' } });
+  expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'user-1' }, data: { passwordHash: 'new-hash', authVersion: { increment: 1 } } });
   expect(tx.session.updateMany).toHaveBeenCalledWith({ where: { userId: 'user-1', isRevoked: false }, data: { isRevoked: true } });
   expect(tx.passwordResetToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
   expect(prisma.$transaction).toHaveBeenCalledTimes(1);

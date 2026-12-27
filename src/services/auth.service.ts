@@ -51,7 +51,7 @@ export class AuthService {
     // Handle MFA
     if (user.mfaEnabled) {
       const jti = crypto.randomUUID();
-      const mfaToken = generateMfaToken({ userId: user.id }, jti);
+      const mfaToken = generateMfaToken({ userId: user.id, authVersion: user.authVersion }, jti);
       return { mfaRequired: true as const, mfaToken };
     }
 
@@ -70,6 +70,10 @@ export class AuthService {
     const user = await userRepository.findById(payload.userId);
     if (!user || !user.mfaEnabled || !user.mfaSecret) {
       throw new ApiError(400, 'Invalid MFA state');
+    }
+
+    if (payload.authVersion !== user.authVersion) {
+      throw new ApiError(401, 'Credentials changed; sign in again');
     }
 
     // 2. Verify TOTP code using otplib
@@ -104,7 +108,8 @@ export class AuthService {
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
       expiresAt,
-    });
+    }, user.authVersion);
+    if (!session) throw new ApiError(401, 'Credentials changed; sign in again');
 
     const accessToken = generateAccessToken({ userId: user.id, sessionId: session.id });
     const refreshToken = generateRefreshToken({ userId: user.id, sessionId: session.id });

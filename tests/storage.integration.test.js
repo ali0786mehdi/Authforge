@@ -31,7 +31,7 @@ suite('real PostgreSQL and Redis', () => {
 
   test('concurrent session rotation creates exactly one replacement', async () => {
     const data = { userId: user.id, expiresAt: new Date(Date.now() + 600000) };
-    const original = await sessionRepository.create(data);
+    const original = await sessionRepository.create(data, user.authVersion);
     const results = await Promise.all([
       sessionRepository.rotate(original.id, user.id, data),
       sessionRepository.rotate(original.id, user.id, data),
@@ -53,6 +53,50 @@ suite('real PostgreSQL and Redis', () => {
     expect((await prisma.user.findUnique({ where: { id: user.id } })).passwordHash).toBe(results[0] ? 'hash-a' : 'hash-b');
     expect(await prisma.session.count({ where: { userId: user.id, isRevoked: false } })).toBe(0);
     expect(await prisma.passwordResetToken.count({ where: { userId: user.id } })).toBe(0);
+  });
+
+  test('password reset and refresh racing never leave a live replacement session', async () => {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const current = await prisma.user.findUnique({ where: { id: user.id } });
+      const data = { userId: user.id, expiresAt: new Date(Date.now() + 600000) };
+      const original = await sessionRepository.create(data, current.authVersion);
+      const token = await passwordResetTokenRepository.create({
+        userId: user.id, token: randomUUID(), expiresAt: data.expiresAt,
+      });
+      const reset = () => passwordResetTokenRepository.consumeAndReset(token.id, user.id, 'race-hash-' + attempt);
+      const rotate = () => sessionRepository.rotate(original.id, user.id, data);
+      const outcomes = await Promise.all(attempt % 2 ? [reset(), rotate()] : [rotate(), reset()]);
+      expect(outcomes[attempt % 2 ? 0 : 1]).toBe(true);
+      expect(await prisma.session.count({ where: { userId: user.id, isRevoked: false } })).toBe(0);
+      expect((await prisma.user.findUnique({ where: { id: user.id } })).authVersion).toBe(current.authVersion + 1);
+    }
+  });
+
+  test('stale credential proof cannot create a fresh session after password change', async () => {
+    const { userRepository } = require('../dist/repositories/user.repository');
+    const before = await prisma.user.findUnique({ where: { id: user.id } });
+    const data = { userId: user.id, expiresAt: new Date(Date.now() + 600000) };
+    expect(await userRepository.changePasswordAndRevokeSessions(user.id, before.passwordHash, 'newer-hash')).toBe(true);
+    expect(await sessionRepository.create(data, before.authVersion)).toBeNull();
+    expect(await prisma.session.count({ where: { userId: user.id, isRevoked: false } })).toBe(0);
+    expect(await sessionRepository.create(data, before.authVersion + 1)).not.toBeNull();
+  });
+
+  test('concurrent password reset and password change share one credential mutation lock', async () => {
+    const { userRepository } = require('../dist/repositories/user.repository');
+    const current = await prisma.user.findUnique({ where: { id: user.id } });
+    const token = await passwordResetTokenRepository.create({
+      userId: user.id, token: randomUUID(), expiresAt: new Date(Date.now() + 600000),
+    });
+    const results = await Promise.all([
+      passwordResetTokenRepository.consumeAndReset(token.id, user.id, 'reset-winner'),
+      userRepository.changePasswordAndRevokeSessions(user.id, current.passwordHash, 'change-winner'),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const fresh = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(fresh.authVersion).toBe(current.authVersion + 1);
+    expect(fresh.passwordHash).toBe(results[0] ? 'reset-winner' : 'change-winner');
+    expect(await prisma.session.count({ where: { userId: user.id, isRevoked: false } })).toBe(0);
   });
 
   test('concurrent email verification consumes the same token once', async () => {

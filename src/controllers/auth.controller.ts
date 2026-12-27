@@ -85,7 +85,7 @@ export class AuthController {
     if (!user) throw new ApiError(404, 'User not found');
     
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { passwordHash, mfaSecret, ...safeUser } = user;
+    const { passwordHash, mfaSecret, authVersion, ...safeUser } = user;
     res.status(200).json({ status: 'success', data: safeUser });
   }
 
@@ -94,7 +94,7 @@ export class AuthController {
     const user = await userRepository.update(userId, req.body);
     
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { passwordHash, mfaSecret, ...safeUser } = user;
+    const { passwordHash, mfaSecret, authVersion, ...safeUser } = user;
     res.status(200).json({ status: 'success', data: safeUser });
   }
 

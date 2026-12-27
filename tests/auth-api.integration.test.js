@@ -122,6 +122,28 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(401);
   });
 
+  test('a password reset invalidates a previously issued MFA challenge', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await seed();
+    const secret = authenticator.generateSecret();
+    await prisma.user.update({where:{id},data:{mfaEnabled:true,mfaSecret:secret}});
+    const challenge = await login(agent,address);
+    await agent.post('/auth/forgot-password').send({email:address}).expect(200);
+    const replacement = 'mfa-reset-password-789';
+    await agent.post('/auth/reset-password').send({
+      token:mockDelivered.get('reset:' + address),newPassword:replacement,
+    }).expect(200);
+    await agent.post('/auth/mfa/login').send({
+      mfaToken:challenge.mfaToken,code:authenticator.generate(secret),
+    }).expect(401);
+    expect(await prisma.session.count({where:{userId:id,isRevoked:false}})).toBe(0);
+    const fresh = await login(agent,address,replacement);
+    await agent.post('/auth/mfa/login').send({
+      mfaToken:fresh.mfaToken,code:authenticator.generate(secret),
+    }).expect(200);
+    expect(await prisma.session.count({where:{userId:id,isRevoked:false}})).toBe(1);
+  });
+
   test('password change revokes existing sessions and outstanding recovery tokens', async () => {
     const agent = request.agent(app);
     const {address,id} = await seed();
