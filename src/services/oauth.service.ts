@@ -174,7 +174,7 @@ export class OAuthService {
     }
 
     if (user.mfaEnabled) {
-      return { mfaRequired: true as const, mfaToken: generateMfaToken({ userId: user.id }, randomUUID()) };
+      return { mfaRequired: true as const, mfaToken: generateMfaToken({ userId: user.id, authVersion: user.authVersion }, randomUUID()) };
     }
 
     // Create session and issue tokens
@@ -186,7 +186,8 @@ export class OAuthService {
       ipAddress: clientInfo.ipAddress,
       userAgent: clientInfo.userAgent,
       expiresAt,
-    });
+    }, user.authVersion);
+    if (!session) throw new ApiError(401, 'Credentials changed; sign in again');
 
     const accessToken = generateAccessToken({ userId: user.id, sessionId: session.id });
     const refreshToken = generateRefreshToken({ userId: user.id, sessionId: session.id });

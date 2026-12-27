@@ -23,12 +23,20 @@ describe('JWT purpose and validation', () => {
   });
 
   test('valid MFA token round trips', () => {
-    const token = tokens.generateMfaToken({ userId: claims.userId }, 'challenge-1');
-    expect(tokens.verifyMfaToken(token)).toEqual({ userId: claims.userId, jti: 'challenge-1' });
+    const token = tokens.generateMfaToken({ userId: claims.userId, authVersion: 2 }, 'challenge-1');
+    expect(tokens.verifyMfaToken(token)).toEqual({ userId: claims.userId, authVersion: 2, jti: 'challenge-1' });
+  });
+
+  test('legacy or malformed MFA challenges fail closed', () => {
+    for (const authVersion of [undefined, -1, 1.5, '0']) {
+      const token = jwt.sign({ userId: claims.userId, kind: 'mfa', authVersion }, process.env.JWT_SECRET,
+        { expiresIn: '5m', jwtid: 'old-challenge' });
+      expect(() => tokens.verifyMfaToken(token)).toThrow();
+    }
   });
 
   test('token types cannot be substituted', () => {
-    const mfa = tokens.generateMfaToken({ userId: claims.userId }, 'challenge-1');
+    const mfa = tokens.generateMfaToken({ userId: claims.userId, authVersion: 2 }, 'challenge-1');
     expect(() => tokens.verifyAccessToken(mfa)).toThrow();
     expect(() => tokens.verifyMfaToken(tokens.generateAccessToken(claims))).toThrow();
     expect(() => tokens.verifyAccessToken(tokens.generateRefreshToken(claims))).toThrow();

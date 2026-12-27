@@ -33,8 +33,10 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
 
   beforeAll(async () => {
     const database = new URL(process.env.DATABASE_URL || 'postgresql://invalid/invalid');
+    const cache = new URL(process.env.REDIS_URL || 'redis://invalid/invalid');
     if (process.env.NODE_ENV !== 'test' || database.pathname !== '/authforge_test' ||
-        !['localhost','127.0.0.1'].includes(database.hostname)) {
+        !['localhost','127.0.0.1'].includes(database.hostname) ||
+        !['localhost','127.0.0.1'].includes(cache.hostname)) {
       throw new Error('HTTP integration tests require a disposable local authforge_test database');
     }
     app = require('../dist/app').default;
@@ -47,12 +49,24 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     await redis.ping();
   });
 
+  // Supertest requests from all lifecycle cases share the same loopback
+  // IP. Reset only these test-client counters between cases, not the
+  // production limits or the Redis database. CI uses disposable services.
+  async function resetLoopbackLimits() {
+    const { ipKeyGenerator } = require('express-rate-limit');
+    const loopbackKeys = [...new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'].map(ip => ipKeyGenerator(ip)))];
+    const keys = ['auth', 'sensitive', 'api'].flatMap(scope =>
+      loopbackKeys.map(key => 'authforge:limit:' + scope + ':' + key));
+    await redis.del(...keys);
+  }
+  beforeEach(resetLoopbackLimits);
+
   afterAll(async () => {
     try {
       if (prisma) await prisma.user.deleteMany({where:{email:{in:addresses}}});
     } finally {
       if (prisma) await prisma.$disconnect();
-      if (redis) await redis.quit();
+      if (redis) { await resetLoopbackLimits(); await redis.quit(); }
     }
   });
 
@@ -120,6 +134,28 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     expect(migrated.mfaSecret).not.toContain(secret);
     await agent.get('/auth/profile').set('Authorization',bearer(complete.body.data.accessToken)).expect(200);
     await agent.post('/auth/mfa/login').send({mfaToken:challenge.mfaToken,code:authenticator.generate(secret)}).expect(401);
+  });
+
+  test('a password reset invalidates a previously issued MFA challenge', async () => {
+    const agent = request.agent(app);
+    const {address,id} = await seed();
+    const secret = authenticator.generateSecret();
+    await prisma.user.update({where:{id},data:{mfaEnabled:true,mfaSecret:secret}});
+    const challenge = await login(agent,address);
+    await agent.post('/auth/forgot-password').send({email:address}).expect(200);
+    const replacement = 'mfa-reset-password-789';
+    await agent.post('/auth/reset-password').send({
+      token:mockDelivered.get('reset:' + address),newPassword:replacement,
+    }).expect(200);
+    await agent.post('/auth/mfa/login').send({
+      mfaToken:challenge.mfaToken,code:authenticator.generate(secret),
+    }).expect(401);
+    expect(await prisma.session.count({where:{userId:id,isRevoked:false}})).toBe(0);
+    const fresh = await login(agent,address,replacement);
+    await agent.post('/auth/mfa/login').send({
+      mfaToken:fresh.mfaToken,code:authenticator.generate(secret),
+    }).expect(200);
+    expect(await prisma.session.count({where:{userId:id,isRevoked:false}})).toBe(1);
   });
 
   test('password change revokes existing sessions and outstanding recovery tokens', async () => {

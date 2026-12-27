@@ -9,6 +9,7 @@ export interface JwtPayload {
 
 export interface MfaJwtPayload {
   userId: string;
+  authVersion: number;
 }
 
 type TokenKind = 'access' | 'refresh' | 'mfa';
@@ -62,8 +63,9 @@ export const generateMfaToken = (payload: MfaJwtPayload, jti: string): string =>
 
 export const verifyMfaToken = (token: string): MfaJwtPayload & { jti: string } => {
   const payload = verifyToken(token, env.JWT_SECRET, 'mfa');
-  if (typeof payload.jti !== 'string' || !payload.jti) {
+  if (typeof payload.jti !== 'string' || !payload.jti ||
+      !Number.isSafeInteger(payload.authVersion) || payload.authVersion < 0) {
     throw new ApiError(401, 'Unauthorized: Invalid MFA token');
   }
-  return { userId: payload.userId, jti: payload.jti };
+  return { userId: payload.userId, authVersion: payload.authVersion, jti: payload.jti };
 };

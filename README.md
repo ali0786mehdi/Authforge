@@ -59,6 +59,10 @@ PostgreSQL is the durable source of truth for users, memberships, OAuth identiti
 4. Protected requests validate token type, signature, expiration and active session ownership.
 5. Refresh atomically revokes the previous session and creates its replacement. Logout and successful password reset revoke sessions.
 
+Password changes, password resets, session issuance and refresh serialize on the same PostgreSQL user-row lock. A reset therefore either revokes a replacement session created earlier or prevents the stale refresh from creating it. A credential version binds password/OAuth login and MFA challenges to the authentication state observed during verification; resets, password changes and enabling MFA advance it. Stale sign-in attempts must start over. Profile changes do not advance the version.
+
+For an existing database, deploy the additive Prisma migration before running the updated API (and regenerate the Prisma client). Outstanding MFA challenges minted by older API versions are rejected and users can sign in again. Existing sessions remain valid until revoked or expired; avoid running old and new auth writers together during rollout.
+
 ### Security decisions
 
 - Separate JWT secrets and explicit token purposes prevent access, refresh and MFA tokens from being used interchangeably.
