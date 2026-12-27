@@ -33,8 +33,10 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
 
   beforeAll(async () => {
     const database = new URL(process.env.DATABASE_URL || 'postgresql://invalid/invalid');
+    const cache = new URL(process.env.REDIS_URL || 'redis://invalid/invalid');
     if (process.env.NODE_ENV !== 'test' || database.pathname !== '/authforge_test' ||
-        !['localhost','127.0.0.1'].includes(database.hostname)) {
+        !['localhost','127.0.0.1'].includes(database.hostname) ||
+        !['localhost','127.0.0.1'].includes(cache.hostname)) {
       throw new Error('HTTP integration tests require a disposable local authforge_test database');
     }
     app = require('../dist/app').default;
@@ -47,12 +49,24 @@ suite('HTTP authentication lifecycle with real PostgreSQL and Redis', () => {
     await redis.ping();
   });
 
+  // Supertest requests from all lifecycle cases share the same loopback
+  // IP. Reset only these test-client counters between cases, not the
+  // production limits or the Redis database. CI uses disposable services.
+  async function resetLoopbackLimits() {
+    const { ipKeyGenerator } = require('express-rate-limit');
+    const loopbackKeys = [...new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'].map(ip => ipKeyGenerator(ip)))];
+    const keys = ['auth', 'sensitive', 'api'].flatMap(scope =>
+      loopbackKeys.map(key => 'authforge:limit:' + scope + ':' + key));
+    await redis.del(...keys);
+  }
+  beforeEach(resetLoopbackLimits);
+
   afterAll(async () => {
     try {
       if (prisma) await prisma.user.deleteMany({where:{email:{in:addresses}}});
     } finally {
       if (prisma) await prisma.$disconnect();
-      if (redis) await redis.quit();
+      if (redis) { await resetLoopbackLimits(); await redis.quit(); }
     }
   });
 
